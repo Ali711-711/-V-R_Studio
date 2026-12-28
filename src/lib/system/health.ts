@@ -26,7 +26,7 @@ async function probeCommand(
 }
 
 // Read package metadata without importing ML runtimes or initializing GPUs.
-async function probePython() {
+export async function probePython() {
   const commands = process.platform === "win32" ? ["python", "py", "python3"] : ["python", "python3"];
   const script = `
 import importlib.metadata as metadata, json, platform

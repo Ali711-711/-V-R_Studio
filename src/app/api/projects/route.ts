@@ -1,3 +1,4 @@
+import { getKnowledge, recordFeedback } from "@/lib/knowledge/store";
 import { NextResponse } from "next/server";
 import { readJsonFile, updateJsonFile } from "@/lib/storage/json-store";
 import { INITIAL_PROJECTS } from "@/lib/knowledge/seed-data";
@@ -51,7 +52,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Check the prompt, settings and beats." }, { status: 400 });
     }
 
+    if (
+      (body.styleId !== undefined &&
+        !(await getKnowledge()).styles.some((pack) => pack.id === body.styleId)) ||
+      (body.promptBeforeEdit !== undefined && typeof body.promptBeforeEdit !== "string")
+    ) {
+      return NextResponse.json({ error: "Invalid style or edit." }, { status: 400 });
+    }
     const newProject: StudioProject = {
+      styleId: body.styleId,
+      promptBeforeEdit: body.promptBeforeEdit,
       id: `proj-${crypto.randomUUID()}`,
       title: body.title?.trim() || "Untitled Studio Cut",
       aspectRatio: body.aspectRatio || "9:16",
@@ -74,6 +84,7 @@ export async function POST(request: Request) {
       newProject,
       ...projects,
     ]);
+    await recordFeedback(newProject);
     return NextResponse.json({ project: newProject, projects: updated }, { status: 201 });
   } catch (err) {
     return NextResponse.json({ error: "Failed to save project" }, { status: 500 });
@@ -91,7 +102,9 @@ export async function PATCH(request: Request) {
     const { id, rating, savedAsSkill } = body;
     if (
       typeof id !== "string" ||
-      (rating !== "approved" && rating !== "needs-tweak" && rating !== null) ||
+      (rating !== "approved" &&
+        rating !== "needs-tweak" &&
+        !(savedAsSkill !== undefined && rating == null)) ||
       (savedAsSkill !== undefined && typeof savedAsSkill !== "boolean")
     ) {
       return NextResponse.json({ error: "Invalid project feedback" }, { status: 400 });
@@ -103,7 +116,7 @@ export async function PATCH(request: Request) {
             ? p
             : {
                 ...p,
-                rating,
+                rating: savedAsSkill !== undefined ? p.rating : (rating ?? null),
                 savedAsSkill: savedAsSkill ?? p.savedAsSkill,
                 status:
                   savedAsSkill !== undefined
@@ -117,6 +130,7 @@ export async function PATCH(request: Request) {
     if (!updated.some((p) => p.id === id)) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
+    await recordFeedback(updated.find((p) => p.id === id)!);
     return NextResponse.json({ projects: updated });
   } catch (err) {
     return NextResponse.json({ error: "Failed to update project" }, { status: 500 });

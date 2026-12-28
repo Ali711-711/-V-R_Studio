@@ -42,6 +42,10 @@ import { ProjectsQueueTab } from "./ProjectsQueueTab";
 import { MasterPreviewPanel } from "./MasterPreviewPanel";
 
 import { fitBeats } from "@/lib/timing";
+import { useKnowledge } from "./useKnowledge";
+import { Analyzer } from "./StyleReport";
+import { applyRhythm } from "@/lib/knowledge/planning";
+import type { StylePack } from "@/types/studio";
 import { useMedia } from "./useMedia";
 
 const NAV_ITEMS: Array<{
@@ -71,6 +75,9 @@ export function StudioShell() {
   const [ideaPrompt, setIdeaPrompt] = useState(
     "A lone astronaut stands on a jagged ridge beneath a violet eclipse. Slowly push toward the horizon as light spills across the mountains. Cinematic, atmospheric, and vast.",
   );
+  const [styleId, setStyleId] = useState<string>();
+  const [cameraPinned, setCameraPinned] = useState(false);
+  const [promptBeforeEdit, setPromptBeforeEdit] = useState<string>();
   const [selectedCameraId, setSelectedCameraId] = useState(CAMERA_DICTIONARY[0].id);
   const [beats, setBeats] = useState<BeatSpec[]>(() =>
     INITIAL_PROJECTS[0].beats.map((beat, index) => ({
@@ -110,8 +117,12 @@ export function StudioShell() {
     }, 3500);
   }, []);
 
-  const { reference, seed, loadReference, loadSeed, loading } = useMedia(notify);
-  const referenceName = reference?.filename ?? savedMedia.reference ?? null;
+  const { reference, videoFile, seed, loadReference, loadSeed, loading } = useMedia(notify);
+  const lab = useKnowledge(videoFile, reference, notify);
+  const knowledge = lab.knowledge;
+  const activeStyle = knowledge?.styles.find((p) => p.id === styleId);
+  const cameras = knowledge?.cameras ?? CAMERA_DICTIONARY;
+  const referenceName = videoFile?.name ?? reference?.filename ?? savedMedia.reference ?? null;
   const seedName = seed?.name ?? savedMedia.seed ?? null;
 
   const fetchHealth = useCallback(async () => {
@@ -179,6 +190,8 @@ export function StudioShell() {
         body: JSON.stringify({
           title,
           cameraId: selectedCameraId,
+          styleId,
+          promptBeforeEdit,
           autoEnhance,
           seedName,
           aspectRatio,
@@ -194,6 +207,7 @@ export function StudioShell() {
       const data = await res.json();
       if (!res.ok || !data.projects) throw Error();
       setProjects(data.projects);
+      await lab.refresh();
       notify("Saved project to local queue (/data/projects.json).");
     } catch {
       notify("Failed to save project.");
@@ -216,6 +230,7 @@ export function StudioShell() {
       const data = await res.json();
       if (!res.ok || !data.projects) throw Error();
       setProjects(data.projects);
+      await lab.refresh();
       notify(saveAsSkill !== undefined ? "Updated bookmark." : `Marked project as ${rating}.`);
     } catch {
       notify("Failed to update rating.");
@@ -232,6 +247,7 @@ export function StudioShell() {
       cameraId: selectedCameraId,
       seedName,
       referenceName,
+      styleDNA: activeStyle?.dna,
       referenceMetadata: reference && {
         width: reference.width,
         height: reference.height,
@@ -258,6 +274,7 @@ export function StudioShell() {
   };
 
   const handleApplyCamera = (cam: CameraMoveSpec) => {
+    setCameraPinned(true);
     setSelectedCameraId(cam.id);
     setActiveTab("create");
     notify(`Selected camera rig: ${cam.name}`);
@@ -278,6 +295,17 @@ export function StudioShell() {
     notify(`Bookmarked for this session: ${name}`);
   };
 
+  function applyStyle(pack: StylePack) {
+    const dna = pack.dna;
+    const duration = Math.min(60, Math.max(4, Math.round(dna.sampledSec)));
+    setDurationSec(duration);
+    if (dna.aspectRatio) setAspectRatio(dna.aspectRatio);
+    setStyleId(pack.id);
+    setBeats((prev) => applyRhythm(prev.length ? prev : INITIAL_PROJECTS[0].beats, duration, dna));
+    setSeek({ time: 0 });
+    setActiveTab("create");
+    notify("Applied the shot rhythm. Enhance the prompt to include lighting and color.");
+  }
   const activeSkills = localSkills.filter((skill) => skill.enabled).length;
   const readyToolsCount = dependencies.filter((d) => d.installed).length;
 
@@ -441,7 +469,7 @@ export function StudioShell() {
               <span>
                 Skill maturity<small>{activeSkills} local skills active</small>
               </span>
-              <b>Lv. 1</b>
+              <b>Lv. {knowledge?.level ?? 1}</b>
             </button>
             <button
               className="summary"
@@ -485,6 +513,14 @@ export function StudioShell() {
           )}
           {activeTab === "create" && (
             <CreateStudioTab
+              stylePack={activeStyle}
+              removeStyle={() => setStyleId(undefined)}
+              videoFile={videoFile}
+              openAnalyzer={() => setActiveTab("analyzer")}
+              cameraPinned={cameraPinned}
+              onCameraPin={setCameraPinned}
+              onPromptEdit={(value) => setPromptBeforeEdit((prev) => prev ?? value)}
+              resetEdits={() => setPromptBeforeEdit(undefined)}
               aspectRatio={aspectRatio}
               durationSec={durationSec}
               autoEnhance={autoEnhance}
@@ -507,29 +543,58 @@ export function StudioShell() {
                 loadSeed(file);
               }}
               seekBeat={(time) => setSeek({ time })}
-              cameraDictionary={CAMERA_DICTIONARY}
+              cameraDictionary={cameras}
               onNotify={notify}
             />
           )}
 
           {activeTab === "analyzer" && (
-            <ReferenceAnalyzerTab
-              analysis={INITIAL_REFERENCE_ANALYSES[0]}
-              media={reference}
-              onChoose={() => setActiveTab("create")}
-              onApplyToCreate={(ref) => {
-                setAspectRatio(ref.aspectRatio);
-                const seconds = Math.max(4, Math.min(60, Math.round(ref.durationSec)));
-                changeDuration(seconds);
-                setActiveTab("create");
-                notify(`Applied ${ref.aspectRatio} · ${seconds}s to the storyboard.`);
-              }}
-              onNotify={notify}
-            />
+            <div className="space-y-5">
+              <Analyzer
+                lab={lab}
+                file={videoFile}
+                media={reference}
+                loading={loading}
+                onChoose={loadReference}
+                onApply={applyStyle}
+                onViewLab={() => setActiveTab("skills")}
+                onNotify={notify}
+              />
+              {reference && !lab.report && (
+                <button
+                  className="sub-action"
+                  onClick={() => {
+                    setAspectRatio(reference.aspectRatio);
+                    changeDuration(Math.max(4, Math.min(60, Math.round(reference.durationSec))));
+                    setActiveTab("create");
+                  }}
+                >
+                  Apply canvas and {Math.max(4, Math.min(60, Math.round(reference.durationSec)))}s
+                  duration
+                </button>
+              )}
+              {!videoFile && !reference && (
+                <details className="card">
+                  <summary className="cursor-pointer text-sm">View sample analysis</summary>
+                  <ReferenceAnalyzerTab
+                    analysis={INITIAL_REFERENCE_ANALYSES[0]}
+                    onNotify={notify}
+                    onApplyToCreate={(ref) => {
+                      setAspectRatio(ref.aspectRatio);
+                      changeDuration(ref.durationSec);
+                      setActiveTab("create");
+                    }}
+                  />
+                </details>
+              )}
+            </div>
           )}
 
           {activeTab === "skills" && (
             <SkillsEvolutionLabTab
+              knowledge={knowledge}
+              applyStyle={applyStyle}
+              openAnalyzer={() => setActiveTab("analyzer")}
               localSkills={localSkills}
               platform={platform}
               healthStatus={healthStatus}
@@ -550,8 +615,8 @@ export function StudioShell() {
 
           {activeTab === "templates" && (
             <TemplateLibraryHubTab
-              templates={MOTION_TEMPLATES}
-              cameraDictionary={CAMERA_DICTIONARY}
+              templates={knowledge?.motion ?? MOTION_TEMPLATES}
+              cameraDictionary={cameras}
               onApplyTemplate={handleApplyTemplate}
               onApplyCamera={handleApplyCamera}
             />
@@ -562,10 +627,13 @@ export function StudioShell() {
               projects={projects}
               onLoadProject={(proj) => {
                 setTitle(proj.title);
+                setStyleId(proj.styleId);
+                setCameraPinned(Boolean(proj.cameraId));
+                setPromptBeforeEdit(undefined);
                 setSelectedCameraId(proj.cameraId || CAMERA_DICTIONARY[0].id);
                 setAutoEnhance(proj.autoEnhance ?? true);
                 setSeek({ time: 0 });
-                if (reference?.filename !== proj.referenceName) loadReference(null);
+                if ((videoFile?.name ?? reference?.filename) !== proj.referenceName) loadReference(null);
                 if (seed?.name !== proj.seedName) loadSeed(null);
                 setSavedMedia({ reference: proj.referenceName, seed: proj.seedName });
                 setAspectRatio(proj.aspectRatio);

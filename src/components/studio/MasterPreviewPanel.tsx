@@ -110,7 +110,7 @@ export function MasterPreviewPanel({
     idle: "",
     done: "",
     analyze: reference
-      ? `${reference.width} × ${reference.height} · ${reference.durationSec.toFixed(1)}s of reference footage. Style analysis is planned for Phase 2.`
+      ? `${reference.width} × ${reference.height} · ${reference.durationSec.toFixed(1)}s of reference footage. Open Reference Analyzer to extract Style DNA.`
       : "Add a reference to inspect video dimensions and duration.",
     plan: `${beats.length} beats · ${durationSec}s total. Edit the storyboard in Create Studio.`,
     design: `${seed?.name || "Sample artwork"} · ${current?.cameraMove ?? "No shots"} · ${current?.transition ?? ""}`,

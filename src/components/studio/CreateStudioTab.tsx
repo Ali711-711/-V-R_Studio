@@ -19,9 +19,19 @@ import {
 } from "lucide-react";
 import type { AspectRatio, BeatSpec, CameraMoveSpec, ReferenceMedia, SeedFrame } from "@/types/studio";
 
+import { imageParts } from "@/lib/knowledge/planning";
+import type { StylePack } from "@/types/studio";
 import { fitBeats, clock } from "@/lib/timing";
 
 interface CreateStudioTabProps {
+  stylePack?: StylePack;
+  removeStyle: () => void;
+  videoFile: File | null;
+  openAnalyzer: () => void;
+  cameraPinned: boolean;
+  onCameraPin: (pinned: boolean) => void;
+  onPromptEdit: (before: string) => void;
+  resetEdits: () => void;
   aspectRatio: AspectRatio;
   durationSec: number;
   autoEnhance: boolean;
@@ -51,6 +61,14 @@ const SURPRISE_IDEAS = [
 ];
 
 export function CreateStudioTab({
+  stylePack,
+  removeStyle,
+  videoFile,
+  openAnalyzer,
+  cameraPinned,
+  onCameraPin,
+  onPromptEdit,
+  resetEdits,
   aspectRatio,
   durationSec,
   autoEnhance,
@@ -88,6 +106,7 @@ export function CreateStudioTab({
 
   const handleSurpriseMe = () => {
     const next = SURPRISE_IDEAS[Math.floor(Math.random() * SURPRISE_IDEAS.length)];
+    resetEdits();
     setIdeaPrompt(
       next === ideaPrompt
         ? SURPRISE_IDEAS[(SURPRISE_IDEAS.indexOf(next) + 1) % SURPRISE_IDEAS.length]
@@ -111,17 +130,25 @@ export function CreateStudioTab({
           aspectRatio,
           durationSec,
           cameraId: selectedCameraId,
+          cameraPinned,
+          styleId: stylePack?.id,
           useLocalSkills: autoEnhance,
           mode: "video",
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Enhancement failed");
+      resetEdits();
       setIdeaPrompt(data.enhancedPrompt);
+      setSelectedCameraId(data.cameraId);
       setBeats(fitBeats(data.beats, durationSec));
       seekBeat(0);
       setAppliedSkills(data.appliedSkills || []);
-      setFormulaUsed(data.formulaUsed || null);
+      setFormulaUsed(
+        [data.formulaUsed, data.learnedPattern && "Learned · " + data.learnedPattern]
+          .filter(Boolean)
+          .join(" · "),
+      );
       onNotify(`Enhanced prompt & generated ${data.beats.length}-beat storyboard.`);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Failed to enhance prompt");
@@ -132,7 +159,10 @@ export function CreateStudioTab({
 
   const handleComposeImagePrompt = () => {
     if (!imgSubject.trim()) return onNotify("Enter an image subject.");
-    const composed = `${imgSubject}, dark studio setting, ${imgStyle}, ${imgLighting}, ${aspectRatio} composition, 4K sharp focus`;
+    resetEdits();
+    const composed = Object.values(
+      imageParts(imgSubject, imgStyle, imgLighting, aspectRatio, stylePack?.dna),
+    ).join(", ");
     setIdeaPrompt(composed);
     onNotify("Composed structured image-to-video seed prompt (image/SKILL.md).");
   };
@@ -163,6 +193,26 @@ export function CreateStudioTab({
 
   return (
     <div className="create">
+      {stylePack && (
+        <div className="card row wrap">
+          <h3>
+            <Sparkles />
+            {stylePack.name}
+          </h3>
+          <div className="flex gap-1">
+            {stylePack.dna.palette.map((color) => (
+              <span
+                key={color}
+                style={{ backgroundColor: color }}
+                className="size-6 rounded border border-white/20"
+              />
+            ))}
+          </div>
+          <button className="text-btn" onClick={removeStyle}>
+            Detach style
+          </button>
+        </div>
+      )}
       <div className="sources">
         <section className="card">
           <div className="row">
@@ -223,18 +273,28 @@ export function CreateStudioTab({
             >
               <Upload />
               <strong>
-                {loading ? "Opening video…" : reference?.filename || "Upload or drop video"}
+                {loading
+                  ? "Opening video…"
+                  : videoFile?.name || reference?.filename || "Upload or drop video"}
               </strong>
               <small>
                 {reference
                   ? `${reference.width} × ${reference.height} · ${reference.durationSec.toFixed(1)}s`
-                  : savedMedia.reference
-                    ? "Relink " + savedMedia.reference
-                    : "MP4, MOV, WebM"}
+                  : videoFile
+                    ? "Use server extraction"
+                    : savedMedia.reference
+                      ? "Relink " + savedMedia.reference
+                      : "MP4, MOV, WebM"}
               </small>
             </button>
           )}
-          {(reference || savedMedia.reference || loading) && (
+          {(reference || videoFile) && (
+            <button className="text-btn mt-2" onClick={openAnalyzer}>
+              <Sparkles />
+              Reference Analyzer
+            </button>
+          )}
+          {(reference || videoFile || savedMedia.reference || loading) && (
             <button className="text-btn mt-2" onClick={() => loadReference(null)}>
               <X />
               Remove reference
@@ -334,7 +394,10 @@ export function CreateStudioTab({
           rows={3}
           placeholder="Describe your subject, action, camera, style and mood…"
           value={ideaPrompt}
-          onChange={(e) => setIdeaPrompt(e.target.value)}
+          onChange={(e) => {
+            onPromptEdit(ideaPrompt);
+            setIdeaPrompt(e.target.value);
+          }}
         />
         <div className="row wrap">
           <label className="camera">
@@ -342,7 +405,10 @@ export function CreateStudioTab({
             <select
               value={selectedCameraId}
               aria-label="Camera Rig Preset"
-              onChange={(e) => setSelectedCameraId(e.target.value)}
+              onChange={(e) => {
+                onCameraPin(true);
+                setSelectedCameraId(e.target.value);
+              }}
             >
               {cameraDictionary.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -356,6 +422,11 @@ export function CreateStudioTab({
             {isEnhancing ? "Enhancing…" : "Enhance prompt"}
           </button>
         </div>
+        {cameraPinned && autoEnhance && (
+          <button className="text-btn mt-2" onClick={() => onCameraPin(false)}>
+            Allow learned camera choices
+          </button>
+        )}
         {formulaUsed && (
           <p className="mt-3 text-xs text-slate-400">
             {formulaUsed}

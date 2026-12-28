@@ -2,20 +2,16 @@
 
 import React from "react";
 import { Activity, Camera, Copy, Film, Music, Palette, Scissors, Type } from "lucide-react";
-import type { ReferenceAnalysis, ReferenceMedia } from "@/types/studio";
+import type { ReferenceAnalysis } from "@/types/studio";
 
 interface ReferenceAnalyzerTabProps {
   analysis: ReferenceAnalysis;
-  media: ReferenceMedia | null;
-  onChoose: () => void;
-  onApplyToCreate: (analysis: ReferenceAnalysis | ReferenceMedia) => void;
+  onApplyToCreate: (analysis: ReferenceAnalysis) => void;
   onNotify: (msg: string) => void;
 }
 
 export function ReferenceAnalyzerTab({
   analysis,
-  media,
-  onChoose,
   onApplyToCreate,
   onNotify,
 }: ReferenceAnalyzerTabProps) {
@@ -28,38 +24,8 @@ export function ReferenceAnalyzerTab({
     }
   };
 
-  if (media)
-    return (
-      <section className="card space-y-4 text-sm">
-        <h3>
-          <Film />
-          {media.filename}
-        </h3>
-        <video controls src={media.src} className="max-h-80 w-full rounded-lg bg-black" />
-        <p>
-          {media.width} × {media.height} · {media.durationSec.toFixed(2)}s · Closest canvas{" "}
-          {media.aspectRatio}
-        </p>
-        <p className="text-slate-400">
-          Browser metadata only. Scene cuts, tempo, color and motion analysis are planned for Phase 2.
-        </p>
-        <button className="action" onClick={() => onApplyToCreate(media)}>
-          Apply canvas and {Math.max(4, Math.min(60, Math.round(media.durationSec)))}s duration
-        </button>
-      </section>
-    );
-
   return (
-    <div className="space-y-5">
-      <section className="card row wrap">
-        <h3>Reference Analyzer</h3>
-        <button className="sub-action" onClick={onChoose}>
-          Add video in Create Studio
-        </button>
-        <p className="text-sm text-slate-400">
-          Sample report below. Upload a video to inspect its dimensions and duration.
-        </p>
-      </section>
+    <div className="mt-4 space-y-5">
       {/* Header Card */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#151B2E]/90 p-5">
         <div>

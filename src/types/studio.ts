@@ -1,18 +1,8 @@
 export type AspectRatio = "9:16" | "16:9" | "1:1" | "4:5";
 export type Resolution = "720p" | "1080p" | "4K";
-export type EngineId =
-  | "remotion-local"
-  | "veo-gemini"
-  | "runway-gen4"
-  | "kling-4"
-  | "comfyui-local";
+export type EngineId = "remotion-local" | "veo-gemini" | "runway-gen4" | "kling-4" | "comfyui-local";
 
-export type StudioTab =
-  | "create"
-  | "analyzer"
-  | "skills"
-  | "templates"
-  | "projects";
+export type StudioTab = "create" | "analyzer" | "skills" | "templates" | "projects";
 
 export type PipelineStage = "idle" | "analyze" | "plan" | "design" | "render" | "done";
 
@@ -60,7 +50,7 @@ export interface BeatSpec {
 export interface CameraMoveSpec {
   id: string;
   name: string;
-  category: "push-pull" | "orbit" | "tracking" | "whip-impact" | "aerial";
+  category: "push-pull" | "orbit" | "tracking" | "whip-impact" | "aerial" | "pan" | "static";
   promptToken: string;
   easingCurve: string;
   defaultDurationSec: number;
@@ -131,6 +121,8 @@ export interface ReferenceAnalysis {
 }
 
 export interface StudioProject {
+  styleId?: string;
+  promptBeforeEdit?: string;
   id: string;
   title: string;
   aspectRatio: AspectRatio;
@@ -161,4 +153,60 @@ export interface ReferenceMedia {
 export interface SeedFrame {
   name: string;
   src: string;
+}
+
+export interface StyleDNA {
+  id: string;
+  filename: string;
+  analyzedAt: string;
+  durationSec: number | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  aspectRatio: AspectRatio | null;
+  sampledSec: number;
+  frameCount: number;
+  palette: string[];
+  lighting: string | null;
+  brightness: number | null;
+  motion: string | null;
+  flowPx: number | null;
+  cuts: number[] | null;
+  shots: number[];
+  avgShotSec: number | null;
+  bpm: number | null;
+  rmsDb: number | null;
+  hasAudio: boolean | null;
+  sources: string[];
+  diagnostics: string[];
+  signatureMoves: string[];
+}
+export interface StylePack {
+  id: string;
+  name: string;
+  savedAt: string;
+  dna: StyleDNA;
+}
+export interface Recipe {
+  id: string;
+  name: string;
+  filter: string;
+}
+export interface Knowledge {
+  styles: (StylePack & { confidence: number })[];
+  cameras: CameraMoveSpec[];
+  motion: MotionTemplate[];
+  recipes: Recipe[];
+  level: number;
+  confidence: number;
+  points: number;
+  reviewed: number;
+  edits: number;
+  preferred: {
+    mood?: string;
+    cameraId: string;
+    transition: string;
+    confidence: number;
+    styleId?: string;
+  } | null;
 }

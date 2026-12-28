@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type { AspectRatio, ReferenceMedia, SeedFrame } from "@/types/studio";
+import type { ReferenceMedia, SeedFrame } from "@/types/studio";
 
-function closestRatio(width: number, height: number): AspectRatio {
-  const ratios = { "9:16": 9 / 16, "4:5": 0.8, "1:1": 1, "16:9": 16 / 9 };
-  const distance = (key: AspectRatio) => Math.abs(ratios[key] - width / height);
-  return (Object.keys(ratios) as AspectRatio[]).sort((a, b) => distance(a) - distance(b))[0];
-}
+import { closestRatio } from "@/lib/analysis/measure";
 
 export function useMedia(notify: (message: string) => void) {
   const [reference, setReference] = useState<ReferenceMedia | null>(null);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [seed, setSeed] = useState<SeedFrame | null>(null);
   const [loading, setLoading] = useState(false);
   const videoJob = useRef(0);
@@ -30,7 +27,10 @@ export function useMedia(notify: (message: string) => void) {
   function loadReference(input: File | string | null) {
     const job = ++videoJob.current;
     setLoading(false);
-    if (!input) return setReference(null);
+    if (!input) {
+      setVideoFile(null);
+      return setReference(null);
+    }
     let src: string;
     let filename: string;
     if (typeof input === "string") {
@@ -43,9 +43,13 @@ export function useMedia(notify: (message: string) => void) {
         return notify("Enter a direct HTTP or HTTPS video link.");
       }
     } else {
+      if (!/\.(mov|mp4|webm)$/i.test(input.name) || input.size > 256 * 1024 * 1024)
+        return notify("Choose an MP4, MOV or WebM up to 256 MiB.");
       src = URL.createObjectURL(input);
       filename = input.name;
     }
+    setVideoFile(typeof input === "string" ? null : input);
+    setReference(null);
     setLoading(true);
     const video = document.createElement("video");
     video.preload = "metadata";
@@ -60,7 +64,12 @@ export function useMedia(notify: (message: string) => void) {
       if ((!valid || job !== videoJob.current) && src.startsWith("blob:")) URL.revokeObjectURL(src);
       if (job !== videoJob.current) return;
       setLoading(false);
-      if (!valid) return notify("Couldn't open video. Use a playable file or a direct media link.");
+      if (!valid)
+        return notify(
+          typeof input !== "string"
+            ? "No browser preview. Try server extraction in Reference Analyzer."
+            : "Could not preview this direct video link.",
+        );
       setReference({
         filename,
         src,
@@ -93,5 +102,5 @@ export function useMedia(notify: (message: string) => void) {
       notify("Could not read that image.");
     }
   }
-  return { reference, seed, loadReference, loadSeed, loading };
+  return { reference, videoFile, seed, loadReference, loadSeed, loading };
 }

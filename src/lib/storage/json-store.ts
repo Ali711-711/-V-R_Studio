@@ -20,7 +20,7 @@ let pending = Promise.resolve();
 export function updateJsonFile<T>(file: string, initial: T, update: (data: T) => T) {
   const result = pending.then(async () => {
     const data = update(await readJsonFile(file, initial));
-    await fs.mkdir(DATA_ROOT, { recursive: true });
+    await fs.mkdir(path.dirname(path.join(DATA_ROOT, file)), { recursive: true });
     const temp = path.join(DATA_ROOT, randomUUID() + ".tmp");
     try {
       await fs.writeFile(temp, JSON.stringify(data, null, 2), { flag: "wx", mode: 0o600 });

@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import type { LocalSkillEntry, SkillPack, SystemDependency } from "@/types/studio";
 
+import type { Knowledge, StylePack } from "@/types/studio";
 interface SkillsEvolutionLabTabProps {
+  knowledge: Knowledge | null;
+  applyStyle: (pack: StylePack) => void;
+  openAnalyzer: () => void;
   localSkills: LocalSkillEntry[];
   platform: string;
   healthStatus: string;
@@ -31,6 +35,9 @@ interface SkillsEvolutionLabTabProps {
 }
 
 export function SkillsEvolutionLabTab({
+  knowledge,
+  applyStyle,
+  openAnalyzer,
   localSkills,
   platform,
   healthStatus,
@@ -107,6 +114,108 @@ export function SkillsEvolutionLabTab({
         </button>
       </div>
 
+      {knowledge && (
+        <section className="card space-y-4">
+          <div className="row wrap">
+            <h3>
+              <Sparkles />
+              Level {knowledge.level} · {knowledge.confidence}% confidence
+            </h3>
+            <span className="text-xs text-slate-300">
+              {knowledge.reviewed} reviewed · {knowledge.edits} prompt edits
+            </span>
+          </div>
+          <div className="grid grid-cols-5 gap-1">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <span
+                key={n}
+                className={`h-1.5 rounded-full ${n <= knowledge.level ? "bg-indigo-400" : "bg-white/10"}`}
+              />
+            ))}
+          </div>
+          <p className="text-xs text-slate-400">
+            {knowledge.points} points ·{" "}
+            {knowledge.level === 5
+              ? "Highest level"
+              : `Next level at ${[1, 4, 8, 14][knowledge.level - 1]}`}{" "}
+            · Approval +2, bookmark +1, needs tweak −2.
+          </p>
+          {knowledge.preferred && (
+            <p className="text-sm text-indigo-200">
+              Preferred · {knowledge.cameras.find((c) => c.id === knowledge.preferred?.cameraId)?.name} ·{" "}
+              {knowledge.preferred.transition} {knowledge.preferred.mood}
+            </p>
+          )}
+          <div className="row wrap">
+            <h3>
+              Saved Style DNA <span>{knowledge.styles.length}</span>
+            </h3>
+            <button className="text-btn" onClick={openAnalyzer}>
+              Open analyzer
+            </button>
+          </div>
+          {!knowledge.styles.length && (
+            <p className="text-sm text-slate-400">
+              Extract a reference and save its style to reuse it here.
+            </p>
+          )}
+          {knowledge.styles.map((pack) => (
+            <div key={pack.id} className="rounded-xl bg-[#0b1020] p-4 space-y-3">
+              <div className="row wrap">
+                <strong>{pack.name}</strong>
+                <span className="text-xs text-slate-300">{pack.confidence}% confidence</span>
+              </div>
+              <div className="flex gap-1">
+                {pack.dna.palette.map((color) => (
+                  <div
+                    key={color}
+                    className="h-6 flex-1 rounded border border-white/10"
+                    style={{ backgroundColor: color }}
+                    title={color}
+                  />
+                ))}
+              </div>
+              <div className="row wrap">
+                <span className="text-xs text-slate-300">
+                  {pack.dna.shots.length} shots · {pack.dna.lighting}{" "}
+                  {pack.dna.bpm && `· ${pack.dna.bpm} BPM`}
+                </span>
+                <button className="sub-action" onClick={() => applyStyle(pack)}>
+                  Apply to Create Studio
+                </button>
+              </div>
+              <details className="text-xs text-slate-400">
+                <summary className="cursor-pointer">Signature cues</summary>
+                {pack.dna.signatureMoves.map((move) => (
+                  <p key={move} className="mt-2">
+                    {move}
+                  </p>
+                ))}
+              </details>
+            </div>
+          ))}
+          <details className="text-xs text-slate-300">
+            <summary className="cursor-pointer">
+              {knowledge.motion.length} motion skills · {knowledge.cameras.length} camera moves ·{" "}
+              {knowledge.recipes.length} editing recipes
+            </summary>
+            <p className="my-3">
+              Find motion skills and camera moves in Template &amp; Library Hub. Copy a video filter
+              below for FFmpeg.
+            </p>
+            {knowledge.recipes.map((recipe) => (
+              <button
+                key={recipe.id}
+                className="block text-left my-3"
+                onClick={() => copyCommand(recipe.filter)}
+              >
+                <Copy className="inline size-3" /> {recipe.name}
+                <code className="block text-indigo-300">{recipe.filter}</code>
+              </button>
+            ))}
+          </details>
+        </section>
+      )}
       {showImporter && (
         <form
           onSubmit={handleImportSubmit}
