@@ -48,6 +48,7 @@ export function ProjectsQueueTab({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-semibold text-white">{proj.title}</h3>
+                  {proj.id === "proj-starter-01" && <span className="text-xs text-slate-400">Sample</span>}
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       proj.status === "Approved"

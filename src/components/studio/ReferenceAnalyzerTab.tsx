@@ -124,27 +124,27 @@ export function ReferenceAnalyzerTab({
       </div>
 
       {/* Color Palette & Signature Moves */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 @[680px]:grid-cols-2">
         <div className="rounded-2xl border border-white/10 bg-[#151B2E]/90 p-4">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Palette className="h-4 w-4 text-indigo-400" />
             <h3 className="text-sm font-semibold text-white">Extracted Color Palette</h3>
           </div>
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(54px,1fr))] gap-2">
             {analysis.palette.map((hex) => (
               <button
                 key={hex}
                 type="button"
                 onClick={() => copyHex(hex)}
-                className="group flex flex-col items-center rounded-xl border border-white/10 bg-[#0F1424] p-2 transition hover:border-indigo-500/50"
+                className="group relative flex flex-col items-center rounded-xl border border-white/10 bg-[#0F1424] p-1 transition hover:border-indigo-500/50"
               >
                 <span
                   className="h-10 w-full rounded-lg border border-white/10"
                   style={{ backgroundColor: hex }}
                 />
-                <span className="mt-1.5 flex items-center gap-1 font-mono text-[10px] text-slate-300">
+                <span className="my-1 whitespace-nowrap font-mono text-[10px] text-slate-300">
                   {hex}
-                  <Copy className="h-2.5 w-2.5 opacity-0 transition group-hover:opacity-100" />
+                  <Copy className="absolute top-4 left-1/2 size-5 -translate-x-1/2 rounded bg-black/70 p-1 text-white opacity-0 transition group-hover:opacity-100" />
                 </span>
               </button>
             ))}
