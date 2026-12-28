@@ -1,0 +1,147 @@
+export type AspectRatio = "9:16" | "16:9" | "1:1" | "4:5";
+export type Resolution = "720p" | "1080p" | "4K";
+export type EngineId =
+  | "remotion-local"
+  | "veo-gemini"
+  | "runway-gen4"
+  | "kling-4"
+  | "comfyui-local";
+
+export type StudioTab =
+  | "create"
+  | "analyzer"
+  | "skills"
+  | "templates"
+  | "projects";
+
+export type PipelineStage = "idle" | "analyze" | "plan" | "design" | "render" | "done";
+
+/**
+ * Prompt anatomy aligned with local video/SKILL.md:
+ * subject + action + camera + style + mood
+ */
+export interface VideoPromptParts {
+  subject: string;
+  action: string;
+  camera: string;
+  style: string;
+  mood: string;
+}
+
+/**
+ * Prompt anatomy aligned with local image/SKILL.md:
+ * Subject + Setting + Style + Lighting + Composition + Technical
+ */
+export interface ImagePromptParts {
+  subject: string;
+  setting: string;
+  style: string;
+  lighting: string;
+  composition: string;
+  technical: string;
+}
+
+/**
+ * Beat-sheet entry aligned with video/SKILL.md ("Reverse-Engineer a Viral Edit")
+ */
+export interface BeatSpec {
+  id: string;
+  beatNumber: number;
+  timecode: string;
+  durationSec: number;
+  shotType: string;
+  cameraMove: string;
+  transition: string;
+  overlayText: string;
+  audioCue: string;
+  easingCurve: string;
+}
+
+export interface CameraMoveSpec {
+  id: string;
+  name: string;
+  category: "push-pull" | "orbit" | "tracking" | "whip-impact" | "aerial";
+  promptToken: string;
+  easingCurve: string;
+  defaultDurationSec: number;
+  precisionLevel: "Higgsfield-Grade" | "Pro" | "Standard";
+}
+
+export interface LocalSkillEntry {
+  id: string;
+  name: string;
+  source: "agents-skills" | "codex-system" | "plugin-skill";
+  path: string;
+  description: string;
+  category: "video-motion" | "image-design" | "copy-creative" | "growth-strategy" | "engineering";
+  enabled: boolean;
+  version?: string;
+}
+
+export interface SystemDependency {
+  id: string;
+  name: string;
+  category: "runtime" | "media-binary" | "python-media" | "local-ai";
+  installed: boolean;
+  version: string | null;
+  path: string | null;
+  requiredFor: string;
+  installCommand: string;
+}
+
+export interface SkillPack {
+  id: string;
+  name: string;
+  level: 1 | 2 | 3 | 4 | 5;
+  category: "camera" | "motion" | "color" | "editing" | "prompt";
+  description: string;
+  sourceLayer: "Layer 1: Local Bridge" | "Layer 2: Internal Learning" | "Layer 3: External Registry";
+  itemsCount: number;
+  score: number;
+}
+
+export interface MotionTemplate {
+  id: string;
+  name: string;
+  category: "Kinetic Type" | "HUD & Callouts" | "Camera Rig" | "Transitions" | "Product Reveal";
+  engine: "Remotion" | "Framer Motion" | "FFmpeg Filter";
+  easing: string;
+  durationSec: number;
+  tags: string[];
+  description: string;
+  transformOrigin: string;
+}
+
+export interface ReferenceAnalysis {
+  id: string;
+  filename: string;
+  durationSec: number;
+  fps: number;
+  aspectRatio: AspectRatio;
+  bpm: number;
+  cutCount: number;
+  avgCutLengthSec: number;
+  palette: string[];
+  cameraProfile: string[];
+  signatureMoves: string[];
+  typographyCues: string[];
+  audioEnergy: "High-Impact" | "Dynamic Build" | "Ambient Minimal" | "Beat-Driven";
+  analyzedAt: string;
+  mode: "ffprobe-real" | "metadata-preview";
+}
+
+export interface StudioProject {
+  id: string;
+  title: string;
+  aspectRatio: AspectRatio;
+  durationSec: number;
+  resolution: Resolution;
+  engine: EngineId;
+  status: "Draft" | "Planned" | "Ready to Render" | "Approved" | "Needs Tweak";
+  createdAt: string;
+  prompt: string;
+  referenceName: string | null;
+  beats: BeatSpec[];
+  rating: "approved" | "needs-tweak" | null;
+  savedAsSkill: boolean;
+}
