@@ -41,7 +41,9 @@ import { TemplateLibraryHubTab } from "./TemplateLibraryHubTab";
 import { ProjectsQueueTab } from "./ProjectsQueueTab";
 import { MasterPreviewPanel } from "./MasterPreviewPanel";
 
-import { fitBeats } from "@/lib/timing";
+import { Timeline } from "./Timeline";
+import { initialTracks, shots, resize, end, newClip, tick, insert } from "@/lib/timeline";
+import { PanelsTopLeft, ChartGantt } from "lucide-react";
 import { useKnowledge } from "./useKnowledge";
 import { Analyzer } from "./StyleReport";
 import { applyRhythm } from "@/lib/knowledge/planning";
@@ -79,13 +81,49 @@ export function StudioShell() {
   const [cameraPinned, setCameraPinned] = useState(false);
   const [promptBeforeEdit, setPromptBeforeEdit] = useState<string>();
   const [selectedCameraId, setSelectedCameraId] = useState(CAMERA_DICTIONARY[0].id);
-  const [beats, setBeats] = useState<BeatSpec[]>(() =>
-    INITIAL_PROJECTS[0].beats.map((beat, index) => ({
-      ...beat,
-      overlayText: ["Beyond Orbit", "Into the Unknown", "A New Horizon", "Beyond Orbit"][index],
-      shotType: ["Opening wide", "Subject reveal", "Orbital sweep", "Title card"][index],
-    })),
+  const [tracks, setTracks] = useState(() =>
+    initialTracks(
+      INITIAL_PROJECTS[0].beats.map((beat, index) => ({
+        ...beat,
+        graphic: index === 3 ? "title" : "plain",
+        overlayText: ["Beyond Orbit", "Into the Unknown", "A New Horizon", "Beyond Orbit"][index],
+        shotType: ["Opening wide", "Subject reveal", "Orbital sweep", "Title card"][index],
+      })),
+      true,
+    ),
   );
+  const main = tracks.find((t) => t.id === "V1")!;
+  const beats = main.clips;
+  const [timeline, setTimeline] = useState(false);
+  const [selected, select] = useState("b1");
+  const [time, setTime] = useState(0);
+  function setBeats(next: BeatSpec[]) {
+    if (main.locked) return notify("Unlock V1 to edit the storyboard.");
+    const clips = shots(next);
+    setTracks((prev) => prev.map((t) => (t.id === "V1" && !t.locked ? { ...t, clips } : t)));
+    if (!clips.some((c) => c.id === selected)) select(clips[0]?.id || "");
+  }
+  function retime(seconds: number, replacement?: BeatSpec[]) {
+    if (tracks.some((t) => t.locked && t.clips.length))
+      return notify("Unlock populated tracks before changing duration.");
+    try {
+      const next = resize(tracks, durationSec, seconds);
+      if (replacement) next.find((t) => t.id === "V1")!.clips = shots(replacement, true);
+      setTracks(next);
+      setDurationSec(seconds);
+      setSeek({ time: 0 });
+      return true;
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }
+
+  function scrub(seconds: number) {
+    const row = tracks.find((t) => t.clips.some((c) => c.id === selected)) || main;
+    const hit = row.clips.find((c) => c.start <= seconds && seconds < end(c));
+    if (hit) select(hit.id);
+    setSeek({ time: seconds });
+  }
   const [seek, setSeek] = useState({ time: 0 });
   const [healthStatus, setHealthStatus] = useState("Scanning tools…");
   const [platform, setPlatform] = useState("");
@@ -95,9 +133,7 @@ export function StudioShell() {
   const [savedMedia, setSavedMedia] = useState<{ reference?: string | null; seed?: string | null }>({});
 
   function changeDuration(seconds: number) {
-    setDurationSec(seconds);
-    setBeats((prev) => fitBeats(prev, seconds));
-    setSeek({ time: 0 });
+    retime(seconds);
   }
 
   // Server-backed State
@@ -117,7 +153,8 @@ export function StudioShell() {
     }, 3500);
   }, []);
 
-  const { reference, videoFile, seed, loadReference, loadSeed, loading } = useMedia(notify);
+  const { reference, videoFile, seed, loadReference, loadSeed, loading, restoreSeed, uploading } =
+    useMedia(notify);
   const lab = useKnowledge(videoFile, reference, notify);
   const knowledge = lab.knowledge;
   const activeStyle = knowledge?.styles.find((p) => p.id === styleId);
@@ -125,6 +162,10 @@ export function StudioShell() {
   const referenceName = videoFile?.name ?? reference?.filename ?? savedMedia.reference ?? null;
   const seedName = seed?.name ?? savedMedia.seed ?? null;
 
+  const edit = React.useMemo(
+    () => ({ tracks, aspectRatio, durationSec, resolution, seedAsset: seed?.asset }),
+    [tracks, aspectRatio, durationSec, resolution, seed],
+  );
   const fetchHealth = useCallback(async () => {
     setHealthStatus("Scanning tools…");
     try {
@@ -200,6 +241,8 @@ export function StudioShell() {
           engine,
           prompt: ideaPrompt,
           referenceName,
+          tracks,
+          seedAsset: seed?.asset,
           beats,
           status: "Planned",
         }),
@@ -253,6 +296,9 @@ export function StudioShell() {
         height: reference.height,
         durationSec: reference.durationSec,
       },
+      tracks,
+      seedAsset: seed?.asset,
+      fps: 30,
       beats,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -267,17 +313,54 @@ export function StudioShell() {
     notify("Exported Edit Spec & Beat Sheet JSON.");
   };
 
-  const handleApplyTemplate = (tpl: MotionTemplate) => {
-    setIdeaPrompt((prev) => [prev, `featuring ${tpl.name} (${tpl.engine})`].filter(Boolean).join(", "));
+  function applyToShot(fields: Partial<BeatSpec>) {
+    const shot = beats.find((c) => time >= c.start && time < end(c)) || beats[0];
+    if (!shot || main.locked) return notify("Add a shot and unlock V1 first.");
+    setBeats(beats.map((c) => (c === shot ? { ...c, ...fields } : c)));
+    select(shot.id);
+    setSeek({ time: shot.start });
+    setTimeline(true);
     setActiveTab("create");
-    notify(`Applied template: ${tpl.name}`);
+    return true;
+  }
+  const handleApplyTemplate = (tpl: MotionTemplate) => {
+    if (tpl.id === "tpl-orbit-rig" || tpl.id === "tpl-whip-zoom-cut") {
+      if (
+        !applyToShot(
+          tpl.id === "tpl-orbit-rig"
+            ? { cameraMove: "FPV 180° Orbit" }
+            : { transition: "Whip Pan Left", cameraMove: "Whip Crash-Zoom" },
+        )
+      )
+        return;
+    } else {
+      const row = tracks.find((t) => t.id === "V3")!;
+      if (!row || row.locked || row.clips.length >= 128)
+        return notify("Make room on V3 and unlock it first.");
+      const id = crypto.randomUUID();
+      const c = newClip(id, Math.min(durationSec - 0.1, tick(time)), tick(tpl.durationSec), {
+        graphic: tpl.id,
+        overlayText: title || "New title",
+        shotType: tpl.name,
+        cameraMove: "Locked Static",
+        easingCurve: tpl.easing,
+      });
+      const clips = insert(row.clips, c, durationSec);
+      const added = clips.find((c) => c.id === id);
+      if (!added) return notify("Make room on V3 first.");
+      setTracks(tracks.map((t) => (t === row ? { ...t, clips } : t)));
+      select(id);
+      setSeek({ time: added.start + Math.min(0.4, added.durationSec / 2) });
+      setTimeline(true);
+      setActiveTab("create");
+    }
+    notify("Applied " + tpl.name);
   };
-
   const handleApplyCamera = (cam: CameraMoveSpec) => {
+    if (!applyToShot({ cameraMove: cam.name, easingCurve: cam.easingCurve })) return;
     setCameraPinned(true);
     setSelectedCameraId(cam.id);
-    setActiveTab("create");
-    notify(`Selected camera rig: ${cam.name}`);
+    notify("Applied " + cam.name + " to the main shot.");
   };
 
   const handleImportExternalSkill = (name: string, urlOrSnippet: string) => {
@@ -298,10 +381,11 @@ export function StudioShell() {
   function applyStyle(pack: StylePack) {
     const dna = pack.dna;
     const duration = Math.min(60, Math.max(4, Math.round(dna.sampledSec)));
-    setDurationSec(duration);
+    if (!retime(duration, applyRhythm(beats.length ? beats : INITIAL_PROJECTS[0].beats, duration, dna)))
+      return;
     if (dna.aspectRatio) setAspectRatio(dna.aspectRatio);
     setStyleId(pack.id);
-    setBeats((prev) => applyRhythm(prev.length ? prev : INITIAL_PROJECTS[0].beats, duration, dna));
+
     setSeek({ time: 0 });
     setActiveTab("create");
     notify("Applied the shot rhythm. Enhance the prompt to include lighting and color.");
@@ -394,9 +478,10 @@ export function StudioShell() {
                     aria-label="Duration"
                     className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
                   >
-                    {![8, 15, 30, 45, 60].includes(durationSec) && (
+                    {![4, 8, 15, 30, 45, 60].includes(durationSec) && (
                       <option value={durationSec}>{durationSec} sec</option>
                     )}
+                    <option value={4}>4 sec</option>
                     <option value={8}>8 sec</option>
                     <option value={15}>15 sec</option>
                     <option value={30}>30 sec</option>
@@ -505,47 +590,94 @@ export function StudioShell() {
                 />
                 <Pencil />
               </label>
-              <button className="sub-action" onClick={handleSaveProject} disabled={saving}>
+              <button className="sub-action" onClick={handleSaveProject} disabled={saving || uploading}>
                 <Save />
                 {saving ? "Saving…" : "Save to Queue"}
               </button>
             </div>
           )}
           {activeTab === "create" && (
-            <CreateStudioTab
-              stylePack={activeStyle}
-              removeStyle={() => setStyleId(undefined)}
-              videoFile={videoFile}
-              openAnalyzer={() => setActiveTab("analyzer")}
-              cameraPinned={cameraPinned}
-              onCameraPin={setCameraPinned}
-              onPromptEdit={(value) => setPromptBeforeEdit((prev) => prev ?? value)}
-              resetEdits={() => setPromptBeforeEdit(undefined)}
-              aspectRatio={aspectRatio}
-              durationSec={durationSec}
-              autoEnhance={autoEnhance}
-              ideaPrompt={ideaPrompt}
-              setIdeaPrompt={setIdeaPrompt}
-              selectedCameraId={selectedCameraId}
-              setSelectedCameraId={setSelectedCameraId}
-              beats={beats}
-              setBeats={setBeats}
-              reference={reference}
-              loading={loading}
-              seed={seed}
-              savedMedia={savedMedia}
-              loadReference={(input) => {
-                setSavedMedia((m) => ({ ...m, reference: null }));
-                loadReference(input);
-              }}
-              loadSeed={(file) => {
-                setSavedMedia((m) => ({ ...m, seed: null }));
-                loadSeed(file);
-              }}
-              seekBeat={(time) => setSeek({ time })}
-              cameraDictionary={cameras}
-              onNotify={notify}
-            />
+            <>
+              <div className="view-mode">
+                <button aria-pressed={!timeline} onClick={() => setTimeline(false)}>
+                  <PanelsTopLeft />
+                  Storyboard
+                </button>
+                <button
+                  aria-pressed={timeline}
+                  onClick={() => {
+                    if (!tracks.some((t) => t.clips.some((c) => c.id === selected)))
+                      select(beats[0]?.id || "");
+                    setTimeline(true);
+                  }}
+                >
+                  <ChartGantt />
+                  Timeline
+                </button>
+                <span>
+                  {uploading
+                    ? "Saving seed…"
+                    : timeline
+                      ? tracks.length + " tracks · 30 fps"
+                      : beats.length + " shots"}
+                </span>
+              </div>
+              {timeline ? (
+                <Timeline
+                  tracks={tracks}
+                  update={setTracks}
+                  time={time}
+                  duration={durationSec}
+                  select={select}
+                  selected={selected}
+                  cameras={cameras}
+                  notify={notify}
+                  seed={seed?.src}
+                  seek={(time) => setSeek({ time })}
+                  scrub={scrub}
+                />
+              ) : (
+                <CreateStudioTab
+                  locked={main.locked}
+                  playhead={time}
+                  stylePack={activeStyle}
+                  removeStyle={() => setStyleId(undefined)}
+                  videoFile={videoFile}
+                  openAnalyzer={() => setActiveTab("analyzer")}
+                  cameraPinned={cameraPinned}
+                  onCameraPin={setCameraPinned}
+                  onPromptEdit={(value) => setPromptBeforeEdit((prev) => prev ?? value)}
+                  resetEdits={() => setPromptBeforeEdit(undefined)}
+                  aspectRatio={aspectRatio}
+                  durationSec={durationSec}
+                  autoEnhance={autoEnhance}
+                  ideaPrompt={ideaPrompt}
+                  setIdeaPrompt={setIdeaPrompt}
+                  selectedCameraId={selectedCameraId}
+                  setSelectedCameraId={setSelectedCameraId}
+                  beats={beats}
+                  setBeats={setBeats}
+                  reference={reference}
+                  loading={loading}
+                  seed={seed}
+                  savedMedia={savedMedia}
+                  loadReference={(input) => {
+                    setSavedMedia((m) => ({ ...m, reference: null }));
+                    loadReference(input);
+                  }}
+                  loadSeed={(file) => {
+                    setSavedMedia((m) => ({ ...m, seed: null }));
+                    loadSeed(file);
+                  }}
+                  seekBeat={(time) => {
+                    setSeek({ time });
+                    select(beats.find((c) => c.start === time)?.id || "");
+                  }}
+                  cameraDictionary={cameras}
+                  onNotify={notify}
+                />
+              )}
+            </>
           )}
 
           {activeTab === "analyzer" && (
@@ -634,14 +766,15 @@ export function StudioShell() {
                 setAutoEnhance(proj.autoEnhance ?? true);
                 setSeek({ time: 0 });
                 if ((videoFile?.name ?? reference?.filename) !== proj.referenceName) loadReference(null);
-                if (seed?.name !== proj.seedName) loadSeed(null);
+                restoreSeed(proj.seedAsset, proj.seedName);
                 setSavedMedia({ reference: proj.referenceName, seed: proj.seedName });
                 setAspectRatio(proj.aspectRatio);
                 setDurationSec(proj.durationSec);
                 setResolution(proj.resolution);
                 setEngine(proj.engine);
                 setIdeaPrompt(proj.prompt);
-                setBeats(proj.beats);
+                setTracks(proj.tracks ?? initialTracks(proj.beats));
+                select(proj.beats[0]?.id || "");
                 setActiveTab("create");
                 notify(`Loaded "${proj.title}" into Create Studio.`);
               }}
@@ -652,6 +785,10 @@ export function StudioShell() {
 
         {/* RIGHT PANEL */}
         <MasterPreviewPanel
+          scrub={scrub}
+          edit={edit}
+          onTime={setTime}
+          uploading={uploading}
           aspectRatio={aspectRatio}
           durationSec={durationSec}
           resolution={resolution}

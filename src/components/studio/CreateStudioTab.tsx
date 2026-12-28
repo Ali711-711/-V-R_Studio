@@ -17,10 +17,18 @@ import {
   Upload,
   Wand2,
 } from "lucide-react";
-import type { AspectRatio, BeatSpec, CameraMoveSpec, ReferenceMedia, SeedFrame } from "@/types/studio";
+import type {
+  AspectRatio,
+  Clip,
+  BeatSpec,
+  CameraMoveSpec,
+  ReferenceMedia,
+  SeedFrame,
+} from "@/types/studio";
 
 import { imageParts } from "@/lib/knowledge/planning";
 import type { StylePack } from "@/types/studio";
+import { end } from "@/lib/timeline";
 import { fitBeats, clock } from "@/lib/timing";
 
 interface CreateStudioTabProps {
@@ -39,7 +47,9 @@ interface CreateStudioTabProps {
   setIdeaPrompt: (val: string) => void;
   selectedCameraId: string;
   setSelectedCameraId: (id: string) => void;
-  beats: BeatSpec[];
+  beats: Clip[];
+  locked: boolean;
+  playhead: number;
   setBeats: (beats: BeatSpec[]) => void;
   reference: ReferenceMedia | null;
   seed: SeedFrame | null;
@@ -77,6 +87,8 @@ export function CreateStudioTab({
   selectedCameraId,
   setSelectedCameraId,
   beats,
+  locked,
+  playhead,
   setBeats,
   reference,
   seed,
@@ -182,7 +194,7 @@ export function CreateStudioTab({
       audioCue: "Percussive hit",
       easingCurve: "cubic-bezier(0.22, 1, 0.36, 1)",
     };
-    setBeats(fitBeats([...beats, newBeat], durationSec));
+    setBeats(fitBeats([...beats, newBeat], durationSec).map((b) => ({ ...b, start: undefined })));
   };
 
   function drop(e: React.DragEvent, receiver: (file: File) => void) {
@@ -417,7 +429,7 @@ export function CreateStudioTab({
               ))}
             </select>
           </label>
-          <button className="action" disabled={isEnhancing} onClick={handleEnhancePrompt}>
+          <button className="action" disabled={isEnhancing || locked} onClick={handleEnhancePrompt}>
             <Wand2 />
             {isEnhancing ? "Enhancing…" : "Enhance prompt"}
           </button>
@@ -440,7 +452,7 @@ export function CreateStudioTab({
             <Layers />
             Storyboard <span>{beats.length} beats</span>
           </h3>
-          <button className="text-btn" onClick={handleAddBeat}>
+          <button className="text-btn" disabled={locked} onClick={handleAddBeat}>
             <Plus />
             Add beat
           </button>
@@ -451,20 +463,24 @@ export function CreateStudioTab({
           <span>Overlay text</span>
         </div>
         {beats.map((beat, idx) => {
-          const start = beats.slice(0, idx).reduce((sum, b) => sum + b.durationSec, 0);
+          const start = beat.start;
           return (
-            <div className="beat" key={beat.id}>
+            <div className="beat" data-active={playhead >= start && playhead < end(beat)} key={beat.id}>
               <button
                 className="shot"
                 title={beat.timecode + " · " + beat.transition}
                 onClick={() => seekBeat(start)}
               >
                 <span className="thumb">
-                  <img
-                    src={seed?.src || "/eclipse.png"}
-                    alt=""
-                    style={{ objectPosition: "50% " + [50, 93, 65, 35][idx % 4] + "%" }}
-                  />
+                  {beat.asset && /\.(mp4|webm)$/.test(beat.asset) ? (
+                    <video muted preload="metadata" src={"/api/media?id=" + beat.asset} />
+                  ) : (
+                    <img
+                      src={beat.asset ? "/api/media?id=" + beat.asset : seed?.src || "/eclipse.png"}
+                      alt=""
+                      style={{ objectPosition: "50% " + [50, 93, 65, 35][idx % 4] + "%" }}
+                    />
+                  )}
                   <Play />
                 </span>
                 <span>
@@ -479,6 +495,7 @@ export function CreateStudioTab({
               </span>
               <input
                 aria-label={`Beat ${idx + 1} overlay`}
+                disabled={locked}
                 value={beat.overlayText}
                 onChange={(e) => {
                   const next = [...beats];
@@ -488,15 +505,11 @@ export function CreateStudioTab({
               />
               {beats.length > 1 && (
                 <button
+                  disabled={locked}
                   className="remove"
                   aria-label={`Remove beat ${idx + 1}`}
                   onClick={() => {
-                    setBeats(
-                      fitBeats(
-                        beats.filter((b) => b.id !== beat.id),
-                        durationSec,
-                      ),
-                    );
+                    setBeats(beats.filter((b) => b.id !== beat.id));
                     seekBeat(0);
                   }}
                 >

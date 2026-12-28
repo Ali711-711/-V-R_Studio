@@ -1,3 +1,5 @@
+import { validEdit } from "@/lib/timeline";
+import type { Edit } from "@/types/studio";
 import { getKnowledge, recordFeedback } from "@/lib/knowledge/store";
 import { NextResponse } from "next/server";
 import { readJsonFile, updateJsonFile } from "@/lib/storage/json-store";
@@ -16,6 +18,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as Partial<StudioProject>;
     if (
       !body ||
+      ((body.tracks !== undefined || body.seedAsset !== undefined) && !validEdit(body as Edit)) ||
       typeof body.prompt !== "string" ||
       !body.prompt.trim() ||
       (body.title !== undefined && typeof body.title !== "string") ||
@@ -75,7 +78,9 @@ export async function POST(request: Request) {
       createdAt: new Date().toISOString(),
       prompt: body.prompt || "",
       referenceName: body.referenceName ?? null,
-      beats: body.beats || [],
+      tracks: body.tracks,
+      seedAsset: body.seedAsset,
+      beats: body.tracks?.find((t) => t.id === "V1")?.clips ?? body.beats ?? [],
       rating: null,
       savedAsSkill: false,
     };

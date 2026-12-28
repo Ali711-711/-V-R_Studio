@@ -4,18 +4,22 @@
   "private": true,
   "description": "V&R Studio — Self-Evolving AI Video Design, Editing & Motion Graphics Studio",
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/phase1.mjs tests/phase2.mjs",
+    "test": "node --experimental-strip-types --test tests/phase1.mjs tests/phase2.mjs tests/phase3.mjs",
     "dev": "node ./node_modules/next/dist/bin/next dev --hostname 127.0.0.1",
     "build": "node ./node_modules/next/dist/bin/next build",
     "start": "node ./node_modules/next/dist/bin/next start --hostname 127.0.0.1",
     "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit"
   },
   "dependencies": {
+    "@remotion/bundler": "4.0.552",
+    "@remotion/player": "4.0.552",
+    "@remotion/renderer": "4.0.552",
     "framer-motion": "^12.4.7",
     "lucide-react": "^0.475.0",
     "next": "^15.2.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.552"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.9",

@@ -121,6 +121,8 @@ export interface ReferenceAnalysis {
 }
 
 export interface StudioProject {
+  tracks?: Track[];
+  seedAsset?: string;
   styleId?: string;
   promptBeforeEdit?: string;
   id: string;
@@ -151,6 +153,7 @@ export interface ReferenceMedia {
 }
 
 export interface SeedFrame {
+  asset?: string;
   name: string;
   src: string;
 }
@@ -210,3 +213,26 @@ export interface Knowledge {
     styleId?: string;
   } | null;
 }
+
+export interface Clip extends BeatSpec {
+  start: number;
+  volume: number;
+  asset?: string;
+  offset: number;
+  graphic: string;
+}
+export interface Track {
+  id: string;
+  name: string;
+  locked: boolean;
+  muted: boolean;
+  hidden: boolean;
+  clips: Clip[];
+}
+export type Edit = {
+  tracks: Track[];
+  seedAsset?: string;
+  aspectRatio: AspectRatio;
+  resolution: Resolution;
+  durationSec: number;
+};

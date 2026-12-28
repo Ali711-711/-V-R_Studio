@@ -29,7 +29,7 @@ export function ProjectsQueueTab({
               Projects & Render Queue
             </h2>
             <p className="text-[11px] text-slate-400">
-              Local edit plans · Reattach media after restarting the studio.
+              Local snapshots · Tracks and imported media are stored on this device.
             </p>
           </div>
         </div>

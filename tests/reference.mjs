@@ -57,7 +57,7 @@ async function withServer(dir, limited, run) {
       assert.equal(response.status, expected, JSON.stringify(result));
       return result;
     }
-    await run(api);
+    await run(api, base);
   } finally {
     if (child.exitCode === null) child.kill();
     await exit;
@@ -91,7 +91,28 @@ test("reference upload, pack, feedback, restart and missing-tool fallback", asyn
       { timeout: 15000 },
     );
     const bytes = await readFile(clip);
-    await withServer(dir, false, async (api) => {
+    const imports = [];
+    await withServer(dir, false, async (api, base) => {
+      // Validate signatures after streaming, then verify seeking across a server restart.
+      for (const [format, body] of [
+        ["mp4", bytes],
+        ["wav", await readFile("public/impact.wav")],
+        ["png", await readFile("public/eclipse.png")],
+      ]) {
+        const res = await fetch(base + "/api/media", {
+          method: "POST",
+          headers: { "x-media-format": format },
+          body,
+        });
+        assert.equal(res.status, 201);
+        imports.push({ id: (await res.json()).id, body });
+      }
+      const mismatch = await fetch(base + "/api/media", {
+        method: "POST",
+        headers: { "x-media-format": "wav" },
+        body: bytes,
+      });
+      assert.equal(mismatch.status, 415);
       await api("reference", Buffer.from("invalid"), 415);
       const dna = await api("reference", bytes);
       assert.deepEqual(dna.cuts, [2]);
@@ -125,7 +146,12 @@ test("reference upload, pack, feedback, restart and missing-tool fallback", asyn
       await api("projects", { id: project.id, rating: "approved" }, 200, "PATCH");
       await api("projects", { id: project.id, savedAsSkill: true }, 200, "PATCH");
     });
-    await withServer(dir, true, async (api) => {
+    await withServer(dir, true, async (api, base) => {
+      for (const { id, body } of imports) {
+        const res = await fetch(base + "/api/media?id=" + id, { headers: { Range: "bytes=12-42" } });
+        assert.equal(res.status, 206);
+        assert.deepEqual(Buffer.from(await res.arrayBuffer()), body.subarray(12, 43));
+      }
       const state = await api("knowledge");
       assert.equal(state.styles[0].confidence, 80);
       assert.equal(state.level, 2);
