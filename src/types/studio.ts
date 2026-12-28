@@ -140,8 +140,25 @@ export interface StudioProject {
   status: "Draft" | "Planned" | "Ready to Render" | "Approved" | "Needs Tweak";
   createdAt: string;
   prompt: string;
+  cameraId?: string;
+  autoEnhance?: boolean;
+  seedName?: string | null;
   referenceName: string | null;
   beats: BeatSpec[];
   rating: "approved" | "needs-tweak" | null;
   savedAsSkill: boolean;
+}
+
+export interface ReferenceMedia {
+  filename: string;
+  src: string;
+  durationSec: number;
+  width: number;
+  height: number;
+  aspectRatio: AspectRatio;
+}
+
+export interface SeedFrame {
+  name: string;
+  src: string;
 }

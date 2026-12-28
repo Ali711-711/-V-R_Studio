@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readJsonFile, writeJsonFile } from "@/lib/storage/json-store";
+import { readJsonFile, updateJsonFile } from "@/lib/storage/json-store";
 import { INITIAL_PROJECTS } from "@/lib/knowledge/seed-data";
 import type { StudioProject } from "@/types/studio";
 
@@ -13,16 +13,55 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Partial<StudioProject>;
-    const projects = await readJsonFile<StudioProject[]>(PROJECTS_FILE, INITIAL_PROJECTS);
+    if (
+      !body ||
+      typeof body.prompt !== "string" ||
+      !body.prompt.trim() ||
+      (body.title !== undefined && typeof body.title !== "string") ||
+      !["9:16", "16:9", "1:1", "4:5"].includes(body.aspectRatio ?? "9:16") ||
+      !["720p", "1080p", "4K"].includes(body.resolution ?? "1080p") ||
+      !["remotion-local", "veo-gemini", "runway-gen4", "kling-4", "comfyui-local"].includes(
+        body.engine ?? "remotion-local",
+      ) ||
+      (body.durationSec !== undefined &&
+        (!Number.isFinite(body.durationSec) || body.durationSec < 4 || body.durationSec > 60)) ||
+      [body.seedName, body.referenceName, body.cameraId].some(
+        (v) => v != null && typeof v !== "string",
+      ) ||
+      (body.beats !== undefined &&
+        (!Array.isArray(body.beats) ||
+          body.beats.some(
+            (b) =>
+              !b ||
+              !Number.isFinite(b.durationSec) ||
+              b.durationSec <= 0 ||
+              !Number.isInteger(b.beatNumber) ||
+              [
+                b.id,
+                b.timecode,
+                b.cameraMove,
+                b.shotType,
+                b.transition,
+                b.overlayText,
+                b.audioCue,
+                b.easingCurve,
+              ].some((value) => typeof value !== "string"),
+          )))
+    ) {
+      return NextResponse.json({ error: "Check the prompt, settings and beats." }, { status: 400 });
+    }
 
     const newProject: StudioProject = {
-      id: `proj-${Date.now()}`,
+      id: `proj-${crypto.randomUUID()}`,
       title: body.title?.trim() || "Untitled Studio Cut",
       aspectRatio: body.aspectRatio || "9:16",
       durationSec: body.durationSec || 15,
       resolution: body.resolution || "1080p",
       engine: body.engine || "remotion-local",
-      status: body.status || "Planned",
+      status: "Planned",
+      autoEnhance: body.autoEnhance !== false,
+      cameraId: body.cameraId,
+      seedName: body.seedName ?? null,
       createdAt: new Date().toISOString(),
       prompt: body.prompt || "",
       referenceName: body.referenceName ?? null,
@@ -31,14 +70,13 @@ export async function POST(request: Request) {
       savedAsSkill: false,
     };
 
-    const updated = [newProject, ...projects];
-    await writeJsonFile(PROJECTS_FILE, updated);
+    const updated = await updateJsonFile(PROJECTS_FILE, INITIAL_PROJECTS, (projects) => [
+      newProject,
+      ...projects,
+    ]);
     return NextResponse.json({ project: newProject, projects: updated }, { status: 201 });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to save project" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to save project" }, { status: 500 });
   }
 }
 
@@ -50,33 +88,37 @@ export async function PATCH(request: Request) {
       savedAsSkill?: boolean;
       status?: StudioProject["status"];
     };
-    if (!body.id) {
-      return NextResponse.json({ error: "Project id is required" }, { status: 400 });
+    const { id, rating, savedAsSkill } = body;
+    if (
+      typeof id !== "string" ||
+      (rating !== "approved" && rating !== "needs-tweak" && rating !== null) ||
+      (savedAsSkill !== undefined && typeof savedAsSkill !== "boolean")
+    ) {
+      return NextResponse.json({ error: "Invalid project feedback" }, { status: 400 });
     }
-
-    const projects = await readJsonFile<StudioProject[]>(PROJECTS_FILE, INITIAL_PROJECTS);
-    const updated = projects.map((p) => {
-      if (p.id !== body.id) return p;
-      return {
-        ...p,
-        rating: body.rating !== undefined ? body.rating : p.rating,
-        savedAsSkill: body.savedAsSkill !== undefined ? body.savedAsSkill : p.savedAsSkill,
-        status:
-          body.status ??
-          (body.rating === "approved"
-            ? "Approved"
-            : body.rating === "needs-tweak"
-              ? "Needs Tweak"
-              : p.status),
-      };
-    });
-
-    await writeJsonFile(PROJECTS_FILE, updated);
+    const updated = await updateJsonFile(PROJECTS_FILE, INITIAL_PROJECTS, (projects) =>
+      projects.map(
+        (p): StudioProject =>
+          p.id !== id
+            ? p
+            : {
+                ...p,
+                rating,
+                savedAsSkill: savedAsSkill ?? p.savedAsSkill,
+                status:
+                  savedAsSkill !== undefined
+                    ? p.status
+                    : rating === "approved"
+                      ? "Approved"
+                      : "Needs Tweak",
+              },
+      ),
+    );
+    if (!updated.some((p) => p.id === id)) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
     return NextResponse.json({ projects: updated });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to update project" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to update project" }, { status: 500 });
   }
 }

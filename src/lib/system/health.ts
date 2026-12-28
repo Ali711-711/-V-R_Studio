@@ -6,15 +6,15 @@ const execFileAsync = promisify(execFile);
 
 async function probeCommand(
   cmd: string,
-  args: string[]
+  args: string[],
 ): Promise<{ installed: boolean; version: string | null; path: string | null }> {
   try {
-    const { stdout, stderr } = await execFileAsync(cmd, args, { timeout: 3000 });
+    const { stdout, stderr } = await execFileAsync(cmd, args, { timeout: 3000, windowsHide: true });
     const raw = (stdout || stderr || "").trim().split(/\r?\n/)[0] || "installed";
     let resolvedPath: string | null = null;
     try {
       const whereCmd = process.platform === "win32" ? "where" : "which";
-      const whereRes = await execFileAsync(whereCmd, [cmd], { timeout: 2000 });
+      const whereRes = await execFileAsync(whereCmd, [cmd], { timeout: 2000, windowsHide: true });
       resolvedPath = whereRes.stdout.trim().split(/\r?\n/)[0] || null;
     } catch {
       resolvedPath = null;
@@ -25,57 +25,66 @@ async function probeCommand(
   }
 }
 
-async function probePythonPackages(
-  packages: string[]
-): Promise<Record<string, { installed: boolean; version: string | null }>> {
-  const result: Record<string, { installed: boolean; version: string | null }> = {};
-  for (const pkg of packages) {
-    result[pkg] = { installed: false, version: null };
+// Read package metadata without importing ML runtimes or initializing GPUs.
+async function probePython() {
+  const commands = process.platform === "win32" ? ["python", "py", "python3"] : ["python", "python3"];
+  const script = `
+import importlib.metadata as metadata, json, platform
+packages = {}
+for name in ["opencv-python", "opencv-python-headless", "opencv-contrib-python",
+             "opencv-contrib-python-headless", "scenedetect", "librosa", "openai-whisper",
+             "torch", "fastapi", "uvicorn", "numpy", "Pillow"]:
+    try:
+        packages[name] = metadata.version(name)
+    except metadata.PackageNotFoundError:
+        pass
+print(json.dumps({"version": platform.python_version(), "packages": packages}))
+`;
+  for (const cmd of commands) {
+    try {
+      const { stdout } = await execFileAsync(cmd, ["-c", script], { timeout: 5000, windowsHide: true });
+      const { version, packages } = JSON.parse(stdout) as {
+        version: string;
+        packages: Record<string, string>;
+      };
+      return { cmd, version, packages };
+    } catch {
+      // Try the next Python launcher.
+    }
   }
+  return { cmd: "python", version: null, packages: {} as Record<string, string> };
+}
 
+async function probeComfy() {
   try {
-    const script =
-      "import importlib, importlib.util, json; " +
-      `pkgs=${JSON.stringify(packages)}; ` +
-      "out={}; " +
-      "for p in pkgs:\n" +
-      "  spec=importlib.util.find_spec(p)\n" +
-      "  if spec:\n" +
-      "    try:\n" +
-      "      m=importlib.import_module(p)\n" +
-      "      out[p]={'installed':True,'version':str(getattr(m,'__version__','installed'))}\n" +
-      "    except Exception:\n" +
-      "      out[p]={'installed':True,'version':'installed'}\n" +
-      "  else:\n" +
-      "    out[p]={'installed':False,'version':None}\n" +
-      "print(json.dumps(out))";
-
-    const { stdout } = await execFileAsync("python", ["-c", script], { timeout: 5000 });
-    const parsed = JSON.parse(stdout.trim()) as Record<
-      string,
-      { installed: boolean; version: string | null }
-    >;
-    return parsed;
+    const res = await fetch("http://127.0.0.1:8188/system_stats", {
+      signal: AbortSignal.timeout(1500),
+      redirect: "error",
+      cache: "no-store",
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data?.system && Array.isArray(data.devices));
   } catch {
-    return result;
+    return false;
   }
 }
 
 export async function checkSystemHealth(): Promise<{
+  platform: string;
   dependencies: SystemDependency[];
   readyCount: number;
   totalCount: number;
 }> {
-  const [nodeInfo, pythonInfo, gitInfo, ffmpegInfo, ffprobeInfo, ollamaInfo, pyPkgs] =
-    await Promise.all([
-      probeCommand("node", ["--version"]),
-      probeCommand("python", ["--version"]),
-      probeCommand("git", ["--version"]),
-      probeCommand("ffmpeg", ["-version"]),
-      probeCommand("ffprobe", ["-version"]),
-      probeCommand("ollama", ["--version"]),
-      probePythonPackages(["cv2", "scenedetect", "librosa", "whisper", "fastapi", "uvicorn"]),
-    ]);
+  const [nodeInfo, pythonInfo, gitInfo, ffmpegInfo, ffprobeInfo, ollamaInfo, comfy] = await Promise.all([
+    probeCommand("node", ["--version"]),
+    probePython(),
+    probeCommand("git", ["--version"]),
+    probeCommand("ffmpeg", ["-version"]),
+    probeCommand("ffprobe", ["-version"]),
+    probeCommand("ollama", ["--version"]),
+    probeComfy(),
+  ]);
 
   const dependencies: SystemDependency[] = [
     {
@@ -92,9 +101,9 @@ export async function checkSystemHealth(): Promise<{
       id: "python",
       name: "Python",
       category: "runtime",
-      installed: pythonInfo.installed,
+      installed: !!pythonInfo.version,
       version: pythonInfo.version,
-      path: pythonInfo.path,
+      path: null,
       requiredFor: "Media Analysis Worker (OpenCV, PySceneDetect, Librosa)",
       installCommand: "winget install Python.Python.3.12",
     },
@@ -128,45 +137,41 @@ export async function checkSystemHealth(): Promise<{
       requiredFor: "Video metadata, FPS, resolution & audio stream inspection",
       installCommand: "winget install Gyan.FFmpeg",
     },
+    ...[
+      ["numpy", "NumPy", "numpy", "Numeric processing"],
+      ["pillow", "Pillow", "Pillow", "Image processing"],
+      ["cv2", "OpenCV", "opencv-python", "Color palette and optical flow"],
+      ["scenedetect", "PySceneDetect", "scenedetect", "Scene cuts and pacing"],
+      ["librosa", "Librosa", "librosa", "Beat detection and audio timing"],
+      ["whisper", "OpenAI Whisper", "openai-whisper", "Transcription and captions"],
+      ["torch", "PyTorch", "torch", "Local model inference"],
+      ["fastapi", "FastAPI", "fastapi", "Python worker API"],
+      ["uvicorn", "Uvicorn", "uvicorn", "Python worker server"],
+    ].map(([id, name, pkg, requiredFor]): SystemDependency => {
+      const version =
+        id === "cv2"
+          ? Object.entries(pythonInfo.packages).find(([key]) => key.startsWith("opencv-"))?.[1]
+          : pythonInfo.packages[pkg];
+      return {
+        id,
+        name,
+        requiredFor,
+        category: "python-media",
+        installed: !!version,
+        version: version ?? null,
+        path: null,
+        installCommand: `${pythonInfo.cmd} -m pip install ${pkg}`,
+      };
+    }),
     {
-      id: "cv2",
-      name: "OpenCV (cv2)",
-      category: "python-media",
-      installed: pyPkgs.cv2?.installed ?? false,
-      version: pyPkgs.cv2?.version ?? null,
+      id: "comfyui",
+      name: "ComfyUI",
+      category: "local-ai",
+      installed: comfy,
+      version: comfy ? "Running" : null,
       path: null,
-      requiredFor: "Color palette extraction & optical flow motion analysis",
-      installCommand: "pip install opencv-python",
-    },
-    {
-      id: "scenedetect",
-      name: "PySceneDetect",
-      category: "python-media",
-      installed: pyPkgs.scenedetect?.installed ?? false,
-      version: pyPkgs.scenedetect?.version ?? null,
-      path: null,
-      requiredFor: "Automatic scene cut & pacing rhythm detection",
-      installCommand: "pip install scenedetect[opencv]",
-    },
-    {
-      id: "librosa",
-      name: "Librosa",
-      category: "python-media",
-      installed: pyPkgs.librosa?.installed ?? false,
-      version: pyPkgs.librosa?.version ?? null,
-      path: null,
-      requiredFor: "BPM detection & beat-synced edit timing",
-      installCommand: "pip install librosa",
-    },
-    {
-      id: "whisper",
-      name: "OpenAI Whisper",
-      category: "python-media",
-      installed: pyPkgs.whisper?.installed ?? false,
-      version: pyPkgs.whisper?.version ?? null,
-      path: null,
-      requiredFor: "Auto-captions & kinetic typography timestamps",
-      installCommand: "pip install openai-whisper",
+      requiredFor: "Optional workflow server on 127.0.0.1:8188",
+      installCommand: `${pythonInfo.cmd} -m pip install comfy-cli; comfy install`,
     },
     {
       id: "ollama",
@@ -183,6 +188,7 @@ export async function checkSystemHealth(): Promise<{
   const readyCount = dependencies.filter((d) => d.installed).length;
   return {
     dependencies,
+    platform: process.platform,
     readyCount,
     totalCount: dependencies.length,
   };

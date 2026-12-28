@@ -55,14 +55,14 @@ export function TemplateLibraryHubTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 @[590px]:grid-cols-2">
           {visibleTemplates.map((tpl) => (
             <div
               key={tpl.id}
               className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0F1424] p-4"
             >
               <div>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-y-2 items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold text-white">{tpl.name}</h3>
                   <span className="rounded bg-indigo-500/15 px-2 py-0.5 text-[10px] font-medium text-indigo-300">
                     {tpl.engine}
@@ -103,20 +103,20 @@ export function TemplateLibraryHubTab({
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 @[590px]:grid-cols-2">
           {cameraDictionary.map((cam) => (
             <div
               key={cam.id}
               className="rounded-xl border border-white/10 bg-[#0F1424] p-3.5"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap gap-y-2 items-center justify-between">
                 <span className="text-xs font-semibold text-white">{cam.name}</span>
                 <span className="rounded-full border border-violet-500/30 bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-200">
                   {cam.precisionLevel}
                 </span>
               </div>
               <p className="mt-1.5 text-[11px] text-slate-400">{cam.promptToken}</p>
-              <div className="mt-3 flex items-center justify-between">
+              <div className="mt-3 flex flex-wrap gap-y-2 items-center justify-between">
                 <span className="font-mono text-[10px] text-slate-500">
                   {cam.easingCurve}
                 </span>

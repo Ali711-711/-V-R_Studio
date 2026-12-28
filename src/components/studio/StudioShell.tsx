@@ -8,7 +8,11 @@ import {
   FolderKanban,
   ScanSearch,
   Sparkles,
-  Zap,
+  SlidersHorizontal,
+  Layers3,
+  ChevronRight,
+  Pencil,
+  Save,
 } from "lucide-react";
 import {
   CAMERA_DICTIONARY,
@@ -24,8 +28,6 @@ import type {
   EngineId,
   LocalSkillEntry,
   MotionTemplate,
-  PipelineStage,
-  ReferenceAnalysis,
   Resolution,
   SkillPack,
   StudioProject,
@@ -39,7 +41,14 @@ import { TemplateLibraryHubTab } from "./TemplateLibraryHubTab";
 import { ProjectsQueueTab } from "./ProjectsQueueTab";
 import { MasterPreviewPanel } from "./MasterPreviewPanel";
 
-const NAV_ITEMS: Array<{ id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+import { fitBeats } from "@/lib/timing";
+import { useMedia } from "./useMedia";
+
+const NAV_ITEMS: Array<{
+  id: StudioTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
   { id: "create", label: "Create Studio", icon: Clapperboard },
   { id: "analyzer", label: "Reference Analyzer", icon: ScanSearch },
   { id: "skills", label: "Skills & Evolution Lab", icon: Sparkles },
@@ -58,13 +67,31 @@ export function StudioShell() {
   const [autoEnhance, setAutoEnhance] = useState<boolean>(true);
 
   // Studio State
-  const [ideaPrompt, setIdeaPrompt] = useState<string>(INITIAL_PROJECTS[0].prompt);
-  const [selectedCameraId, setSelectedCameraId] = useState<string>(CAMERA_DICTIONARY[0].id);
-  const [beats, setBeats] = useState<BeatSpec[]>(INITIAL_PROJECTS[0].beats);
-  const [referenceName, setReferenceName] = useState<string | null>(null);
-  const [activeReference, setActiveReference] = useState<ReferenceAnalysis>(
-    INITIAL_REFERENCE_ANALYSES[0]
+  const [title, setTitle] = useState("Beyond Orbit");
+  const [ideaPrompt, setIdeaPrompt] = useState(
+    "A lone astronaut stands on a jagged ridge beneath a violet eclipse. Slowly push toward the horizon as light spills across the mountains. Cinematic, atmospheric, and vast.",
   );
+  const [selectedCameraId, setSelectedCameraId] = useState(CAMERA_DICTIONARY[0].id);
+  const [beats, setBeats] = useState<BeatSpec[]>(() =>
+    INITIAL_PROJECTS[0].beats.map((beat, index) => ({
+      ...beat,
+      overlayText: ["Beyond Orbit", "Into the Unknown", "A New Horizon", "Beyond Orbit"][index],
+      shotType: ["Opening wide", "Subject reveal", "Orbital sweep", "Title card"][index],
+    })),
+  );
+  const [seek, setSeek] = useState({ time: 0 });
+  const [healthStatus, setHealthStatus] = useState("Scanning tools…");
+  const [platform, setPlatform] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const [skillStatus, setSkillStatus] = useState("Scanning skills…");
+  const [savedMedia, setSavedMedia] = useState<{ reference?: string | null; seed?: string | null }>({});
+
+  function changeDuration(seconds: number) {
+    setDurationSec(seconds);
+    setBeats((prev) => fitBeats(prev, seconds));
+    setSeek({ time: 0 });
+  }
 
   // Server-backed State
   const [localSkills, setLocalSkills] = useState<LocalSkillEntry[]>([]);
@@ -73,7 +100,7 @@ export function StudioShell() {
   const [skillPacks, setSkillPacks] = useState<SkillPack[]>(INITIAL_SKILL_PACKS);
 
   // Preview & Toast State
-  const [pipelineStage, setPipelineStage] = useState<PipelineStage>("idle");
+
   const [toast, setToast] = useState<string | null>(null);
 
   const notify = useCallback((msg: string) => {
@@ -83,90 +110,77 @@ export function StudioShell() {
     }, 3500);
   }, []);
 
+  const { reference, seed, loadReference, loadSeed, loading } = useMedia(notify);
+  const referenceName = reference?.filename ?? savedMedia.reference ?? null;
+  const seedName = seed?.name ?? savedMedia.seed ?? null;
+
   const fetchHealth = useCallback(async () => {
+    setHealthStatus("Scanning tools…");
     try {
       const res = await fetch("/api/system/health");
-      if (res.ok) {
-        const data = await res.json();
-        setDependencies(data.dependencies || []);
-      }
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      setDependencies(data.dependencies);
+      setPlatform(data.platform);
+      setHealthStatus("");
     } catch {
-      // ignore offline
+      setHealthStatus("Scan failed. Retry in Setup.");
+    }
+  }, []);
+
+  const fetchSkills = useCallback(async () => {
+    setSkillStatus("Scanning skills…");
+    try {
+      const res = await fetch("/api/skills/local");
+      if (!res.ok) throw Error();
+      setLocalSkills((await res.json()).skills);
+      setSkillStatus("");
+    } catch {
+      setSkillStatus("Scan failed. Retry the local scan.");
     }
   }, []);
 
   useEffect(() => {
-    fetch("/api/skills/local")
-      .then((r) => r.json())
-      .then((d) => setLocalSkills(d.skills || []))
-      .catch(() => {});
-
+    fetchSkills();
     fetch("/api/projects")
       .then((r) => r.json())
       .then((d) => {
-        if (Array.isArray(d.projects) && d.projects.length > 0) {
-          setProjects(d.projects);
-        }
+        if (!Array.isArray(d.projects)) throw Error();
+        setProjects(d.projects);
       })
-      .catch(() => {});
-
+      .catch(() => notify("Could not read the local queue."));
     fetchHealth();
-  }, [fetchHealth]);
+  }, [fetchHealth, fetchSkills, notify]);
 
   const handleToggleSkill = async (id: string, enabled: boolean) => {
-    setLocalSkills((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, enabled } : s))
-    );
+    setToggling(true);
     try {
       const res = await fetch("/api/skills/local", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, enabled }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setLocalSkills(data.skills || []);
-        notify(`${enabled ? "Enabled" : "Disabled"} local skill.`);
-      }
+      if (!res.ok) throw Error();
+      setLocalSkills((await res.json()).skills);
     } catch {
-      notify("Could not persist skill toggle.");
+      notify("Could not save this skill setting.");
+    } finally {
+      setToggling(false);
     }
   };
 
-  const handleReferenceUpload = (file: File) => {
-    setReferenceName(file.name);
-    const url = URL.createObjectURL(file);
-    const video = document.createElement("video");
-    video.preload = "metadata";
-    video.onloadedmetadata = () => {
-      const dur = Math.max(1, Math.round(video.duration || 15));
-      const w = video.videoWidth || 1080;
-      const h = video.videoHeight || 1920;
-      const detectedAspect: AspectRatio =
-        w === h ? "1:1" : w > h ? "16:9" : Math.abs(w / h - 0.8) < 0.08 ? "4:5" : "9:16";
-
-      setActiveReference({
-        ...INITIAL_REFERENCE_ANALYSES[0],
-        id: `ref-${Date.now()}`,
-        filename: file.name,
-        durationSec: dur,
-        aspectRatio: detectedAspect,
-        analyzedAt: new Date().toISOString(),
-        mode: "metadata-preview",
-      });
-      URL.revokeObjectURL(url);
-      notify(`Loaded reference video: ${file.name} (${dur}s, ${detectedAspect})`);
-    };
-    video.src = url;
-  };
-
   const handleSaveProject = async () => {
+    if (!ideaPrompt.trim()) return notify("Enter a video idea before saving.");
+    setSaving(true);
     try {
       const res = await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: ideaPrompt.split(",")[0].slice(0, 42) || "Untitled Studio Cut",
+          title,
+          cameraId: selectedCameraId,
+          autoEnhance,
+          seedName,
           aspectRatio,
           durationSec,
           resolution,
@@ -174,23 +188,24 @@ export function StudioShell() {
           prompt: ideaPrompt,
           referenceName,
           beats,
-          status: "Ready to Render",
+          status: "Planned",
         }),
       });
       const data = await res.json();
-      if (res.ok && data.projects) {
-        setProjects(data.projects);
-        notify("Saved project to local queue (/data/projects.json).");
-      }
+      if (!res.ok || !data.projects) throw Error();
+      setProjects(data.projects);
+      notify("Saved project to local queue (/data/projects.json).");
     } catch {
       notify("Failed to save project.");
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleRateProject = async (
     id: string,
-    rating: "approved" | "needs-tweak",
-    saveAsSkill = false
+    rating: "approved" | "needs-tweak" | null,
+    saveAsSkill?: boolean,
   ) => {
     try {
       const res = await fetch("/api/projects", {
@@ -199,30 +214,12 @@ export function StudioShell() {
         body: JSON.stringify({ id, rating, savedAsSkill: saveAsSkill }),
       });
       const data = await res.json();
-      if (res.ok && data.projects) {
-        setProjects(data.projects);
-        notify(
-          saveAsSkill
-            ? "Saved project pattern into Feedback Memory!"
-            : `Marked project as ${rating}.`
-        );
-      }
+      if (!res.ok || !data.projects) throw Error();
+      setProjects(data.projects);
+      notify(saveAsSkill !== undefined ? "Updated bookmark." : `Marked project as ${rating}.`);
     } catch {
       notify("Failed to update rating.");
     }
-  };
-
-  const handleRunPipeline = () => {
-    const order: PipelineStage[] = ["analyze", "plan", "design", "render", "done"];
-    setPipelineStage("analyze");
-    order.forEach((stage, i) => {
-      setTimeout(() => {
-        setPipelineStage(stage);
-        if (stage === "done") {
-          notify("Composition pipeline ready in Master Preview.");
-        }
-      }, (i + 1) * 550);
-    });
   };
 
   const handleExportSpec = () => {
@@ -231,7 +228,15 @@ export function StudioShell() {
       exportedAt: new Date().toISOString(),
       settings: { aspectRatio, durationSec, resolution, engine, autoEnhance },
       prompt: ideaPrompt,
-      referenceDNA: activeReference,
+      title,
+      cameraId: selectedCameraId,
+      seedName,
+      referenceName,
+      referenceMetadata: reference && {
+        width: reference.width,
+        height: reference.height,
+        durationSec: reference.durationSec,
+      },
       beats,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -247,7 +252,7 @@ export function StudioShell() {
   };
 
   const handleApplyTemplate = (tpl: MotionTemplate) => {
-    setIdeaPrompt((prev) => `${prev}, featuring ${tpl.name} (${tpl.engine})`);
+    setIdeaPrompt((prev) => [prev, `featuring ${tpl.name} (${tpl.engine})`].filter(Boolean).join(", "));
     setActiveTab("create");
     notify(`Applied template: ${tpl.name}`);
   };
@@ -270,69 +275,67 @@ export function StudioShell() {
       score: 80,
     };
     setSkillPacks((prev) => [newPack, ...prev]);
-    notify(`Registered external skill pack: ${name}`);
+    notify(`Bookmarked for this session: ${name}`);
   };
 
+  const activeSkills = localSkills.filter((skill) => skill.enabled).length;
   const readyToolsCount = dependencies.filter((d) => d.installed).length;
 
   return (
-    <div className="min-h-screen bg-[#0A0D18] text-slate-100">
-      {/* Main 3-Column Studio Grid */}
-      <div className="mx-auto grid min-h-screen max-w-[1680px] grid-cols-1 gap-4 p-3 lg:grid-cols-[270px_minmax(0,1fr)_340px] lg:p-4">
-        {/* LEFT RAIL */}
-        <aside className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0F1424]/95 p-4">
-          <div className="space-y-5">
-            {/* Brand */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-950/60">
-                  <Zap className="h-5 w-5 text-white" />
-                </div>
-                <div>
-                  <h1 className="text-sm font-bold tracking-tight text-white">
-                    V&amp;R Studio
-                  </h1>
-                  <span className="inline-block rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium text-indigo-300">
-                    Lv.3 • Self-Evolving
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* 5 Studio Tabs */}
-            <nav className="space-y-1" aria-label="Studio Modes">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
-                      active
-                        ? "bg-gradient-to-r from-indigo-600/90 to-violet-600/90 text-white shadow-md shadow-indigo-950/50"
-                        : "text-slate-400 hover:bg-white/5 hover:text-slate-100"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
+    <div className="studio">
+      <header className="mast">
+        <div className="brand">
+          <svg viewBox="0 0 40 40" width="37" height="37" aria-hidden="true">
+            <defs>
+              <linearGradient id="brand" x2="1" y2="1">
+                <stop stopColor="#a5a5ff" />
+                <stop offset="1" stopColor="#7035ff" />
+              </linearGradient>
+            </defs>
+            <path fill="url(#brand)" d="M0 5h9l11 21L31 5h9L23 36h-6z" />
+            <path fill="#d0caff" d="M14 5h12l-6 12z" />
+          </svg>
+          <h1>
+            V&amp;R <span>Studio</span>
+          </h1>
+        </div>
+        <nav className="tabs" aria-label="Studio Modes">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                aria-current={active ? "page" : undefined}
+                aria-label={item.label}
+              >
+                <Icon className="size-[17px]" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+      <div className="workspace">
+        <aside className="rail">
+          <div>
+            <h2 className="section-name">
+              <SlidersHorizontal /> Project settings
+            </h2>
             {/* Quick Project Controls */}
-            <div className="space-y-3.5 border-t border-white/10 pt-4">
+            <div className="settings">
               <div>
                 <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Aspect Ratio
                 </label>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-4 gap-1.5 ratios">
                   {(["9:16", "16:9", "1:1", "4:5"] as AspectRatio[]).map((ar) => (
                     <button
                       key={ar}
                       type="button"
+                      aria-pressed={aspectRatio === ar}
                       onClick={() => setAspectRatio(ar)}
                       className={`rounded-lg border py-1.5 text-[11px] font-medium transition ${
                         aspectRatio === ar
@@ -340,27 +343,37 @@ export function StudioShell() {
                           : "border-white/10 bg-[#151B2E] text-slate-400 hover:text-white"
                       }`}
                     >
+                      <span
+                        style={{
+                          aspectRatio: ar.replace(":", "/"),
+                          ...(ar === "16:9" ? { width: 21 } : { height: 19 }),
+                        }}
+                      />
                       {ar}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-5">
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Duration
                   </label>
                   <select
                     value={durationSec}
-                    onChange={(e) => setDurationSec(Number(e.target.value))}
+                    onChange={(e) => changeDuration(Number(e.target.value))}
                     aria-label="Duration"
                     className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
                   >
+                    {![8, 15, 30, 45, 60].includes(durationSec) && (
+                      <option value={durationSec}>{durationSec} sec</option>
+                    )}
                     <option value={8}>8 sec</option>
                     <option value={15}>15 sec</option>
                     <option value={30}>30 sec</option>
                     <option value={45}>45 sec</option>
+                    <option value={60}>60 sec</option>
                   </select>
                 </div>
                 <div>
@@ -373,16 +386,16 @@ export function StudioShell() {
                     aria-label="Resolution"
                     className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
                   >
-                    <option value="720p">720p HD</option>
-                    <option value="1080p">1080p FHD</option>
-                    <option value="4K">4K UHD</option>
+                    <option value="720p">720p</option>
+                    <option value="1080p">1080p</option>
+                    <option value="4K">4K</option>
                   </select>
                 </div>
               </div>
 
               <div>
                 <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Engine / Provider
+                  Target engine
                 </label>
                 <select
                   value={engine}
@@ -390,7 +403,7 @@ export function StudioShell() {
                   aria-label="Engine Provider"
                   className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
                 >
-                  <option value="remotion-local">Remotion + FFmpeg (Local)</option>
+                  <option value="remotion-local">Remotion + FFmpeg</option>
                   <option value="veo-gemini">Google Veo 3.1 / Gemini</option>
                   <option value="runway-gen4">Runway Gen-4.5</option>
                   <option value="kling-4">Kling 4.0</option>
@@ -400,14 +413,15 @@ export function StudioShell() {
 
               <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#151B2E] px-3 py-2">
                 <span className="text-xs font-medium text-slate-200">
-                  Auto-Enhance Skills
+                  Auto-Enhance with Learned Skills
                 </span>
                 <button
                   type="button"
                   role="switch"
+                  aria-label="Auto-Enhance with Learned Skills"
                   aria-checked={autoEnhance}
                   onClick={() => setAutoEnhance((v) => !v)}
-                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition ${
+                  className={`relative inline-flex shrink-0 h-5 w-9 items-center rounded-full transition ${
                     autoEnhance ? "bg-indigo-600" : "bg-slate-700"
                   }`}
                 >
@@ -421,34 +435,58 @@ export function StudioShell() {
             </div>
           </div>
 
-          {/* System Health Pill */}
-          <button
-            type="button"
-            onClick={() => setActiveTab("skills")}
-            className="mt-4 flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#151B2E] px-3 py-2.5 text-left transition hover:border-indigo-500/50"
-          >
-            <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-emerald-400" />
-              <div>
-                <p className="text-xs font-semibold text-white">System Health</p>
-                <p className="text-[10px] text-slate-400">
-                  {dependencies.length > 0
-                    ? `${readyToolsCount}/${dependencies.length} tools detected`
-                    : "Scanning tools..."}
-                </p>
-              </div>
-            </div>
-            <span className="text-[10px] font-medium text-indigo-300">Check</span>
-          </button>
+          <div className="rail-bottom">
+            <button className="summary" onClick={() => setActiveTab("skills")}>
+              <Layers3 />
+              <span>
+                Skill maturity<small>{activeSkills} local skills active</small>
+              </span>
+              <b>Lv. 1</b>
+            </button>
+            <button
+              className="summary"
+              onClick={() => {
+                setActiveTab("skills");
+                requestAnimationFrame(() =>
+                  document.getElementById("setup")?.scrollIntoView({ block: "start" }),
+                );
+              }}
+            >
+              <Activity />
+              <span>
+                System Health
+                <small>
+                  {healthStatus || `${readyToolsCount}/${dependencies.length} tools detected`}
+                </small>
+              </span>
+              <ChevronRight />
+            </button>
+          </div>
         </aside>
-
-        {/* CENTER WORKSPACE */}
-        <main className="min-w-0 rounded-2xl border border-white/10 bg-[#0F1424]/70 p-4 lg:p-5">
+        <main className="@container">
+          {activeTab === "create" && (
+            <div className="project-title">
+              <label>
+                <input
+                  aria-label="Project name"
+                  maxLength={80}
+                  value={title}
+                  placeholder="Untitled Studio Cut"
+                  style={{ width: Math.max(5, title.length || 18) + "ch" }}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+                <Pencil />
+              </label>
+              <button className="sub-action" onClick={handleSaveProject} disabled={saving}>
+                <Save />
+                {saving ? "Saving…" : "Save to Queue"}
+              </button>
+            </div>
+          )}
           {activeTab === "create" && (
             <CreateStudioTab
               aspectRatio={aspectRatio}
               durationSec={durationSec}
-              engine={engine}
               autoEnhance={autoEnhance}
               ideaPrompt={ideaPrompt}
               setIdeaPrompt={setIdeaPrompt}
@@ -456,24 +494,35 @@ export function StudioShell() {
               setSelectedCameraId={setSelectedCameraId}
               beats={beats}
               setBeats={setBeats}
-              referenceName={referenceName}
-              onReferenceUpload={handleReferenceUpload}
-              onExtractStyleDNA={() => setActiveTab("analyzer")}
-              onSaveProject={handleSaveProject}
+              reference={reference}
+              loading={loading}
+              seed={seed}
+              savedMedia={savedMedia}
+              loadReference={(input) => {
+                setSavedMedia((m) => ({ ...m, reference: null }));
+                loadReference(input);
+              }}
+              loadSeed={(file) => {
+                setSavedMedia((m) => ({ ...m, seed: null }));
+                loadSeed(file);
+              }}
+              seekBeat={(time) => setSeek({ time })}
               cameraDictionary={CAMERA_DICTIONARY}
-              activeReference={activeReference}
               onNotify={notify}
             />
           )}
 
           {activeTab === "analyzer" && (
             <ReferenceAnalyzerTab
-              analysis={activeReference}
+              analysis={INITIAL_REFERENCE_ANALYSES[0]}
+              media={reference}
+              onChoose={() => setActiveTab("create")}
               onApplyToCreate={(ref) => {
                 setAspectRatio(ref.aspectRatio);
-                setDurationSec(ref.durationSec);
+                const seconds = Math.max(4, Math.min(60, Math.round(ref.durationSec)));
+                changeDuration(seconds);
                 setActiveTab("create");
-                notify(`Applied ${ref.aspectRatio} / ${ref.durationSec}s DNA to Create Studio.`);
+                notify(`Applied ${ref.aspectRatio} · ${seconds}s to the storyboard.`);
               }}
               onNotify={notify}
             />
@@ -482,6 +531,11 @@ export function StudioShell() {
           {activeTab === "skills" && (
             <SkillsEvolutionLabTab
               localSkills={localSkills}
+              platform={platform}
+              healthStatus={healthStatus}
+              skillStatus={skillStatus}
+              rescanSkills={fetchSkills}
+              toggling={toggling}
               onToggleSkill={handleToggleSkill}
               dependencies={dependencies}
               onRefreshHealth={() => {
@@ -507,6 +561,13 @@ export function StudioShell() {
             <ProjectsQueueTab
               projects={projects}
               onLoadProject={(proj) => {
+                setTitle(proj.title);
+                setSelectedCameraId(proj.cameraId || CAMERA_DICTIONARY[0].id);
+                setAutoEnhance(proj.autoEnhance ?? true);
+                setSeek({ time: 0 });
+                if (reference?.filename !== proj.referenceName) loadReference(null);
+                if (seed?.name !== proj.seedName) loadSeed(null);
+                setSavedMedia({ reference: proj.referenceName, seed: proj.seedName });
                 setAspectRatio(proj.aspectRatio);
                 setDurationSec(proj.durationSec);
                 setResolution(proj.resolution);
@@ -528,16 +589,20 @@ export function StudioShell() {
           resolution={resolution}
           engine={engine}
           beats={beats}
-          reference={activeReference}
-          pipelineStage={pipelineStage}
-          onRunPipeline={handleRunPipeline}
+          reference={reference}
+          seed={seed}
+          seek={seek}
+          onCompareEmpty={loadReference}
           onExportSpec={handleExportSpec}
         />
       </div>
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-xl border border-indigo-500/40 bg-[#151B2E] px-4 py-2.5 text-xs font-medium text-white shadow-xl shadow-black/50">
+        <div
+          role="status"
+          className="fixed bottom-4 right-4 max-w-[90vw] break-words z-50 rounded-xl border border-indigo-500/40 bg-[#151B2E] px-4 py-2.5 text-xs font-medium text-white shadow-xl shadow-black/50"
+        >
           {toast}
         </div>
       )}

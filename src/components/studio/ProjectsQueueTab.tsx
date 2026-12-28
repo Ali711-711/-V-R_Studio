@@ -9,7 +9,7 @@ interface ProjectsQueueTabProps {
   onLoadProject: (project: StudioProject) => void;
   onRateProject: (
     id: string,
-    rating: "approved" | "needs-tweak",
+    rating: "approved" | "needs-tweak" | null,
     saveAsSkill?: boolean
   ) => void;
 }
@@ -22,14 +22,14 @@ export function ProjectsQueueTab({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#151B2E]/90 p-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <FolderKanban className="h-4 w-4 text-indigo-400" />
           <div>
             <h2 className="text-sm font-semibold text-white">
               Projects & Render Queue
             </h2>
             <p className="text-[11px] text-slate-400">
-              Persisted locally in /data/projects.json • Rate outputs to train Feedback Memory
+              Local edit plans · Reattach media after restarting the studio.
             </p>
           </div>
         </div>
@@ -46,7 +46,7 @@ export function ProjectsQueueTab({
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-semibold text-white">{proj.title}</h3>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -62,7 +62,7 @@ export function ProjectsQueueTab({
                   {proj.savedAsSkill && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-medium text-violet-200">
                       <CheckCircle2 className="h-3 w-3" />
-                      Saved as Skill
+                      Bookmarked
                     </span>
                   )}
                 </div>
@@ -93,7 +93,7 @@ export function ProjectsQueueTab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onRateProject(proj.id, "approved", false)}
+                  onClick={() => onRateProject(proj.id, "approved")}
                   title="Approve"
                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
                     proj.rating === "approved"
@@ -106,7 +106,7 @@ export function ProjectsQueueTab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onRateProject(proj.id, "needs-tweak", false)}
+                  onClick={() => onRateProject(proj.id, "needs-tweak")}
                   title="Needs Tweak"
                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
                     proj.rating === "needs-tweak"
@@ -118,11 +118,11 @@ export function ProjectsQueueTab({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onRateProject(proj.id, "approved", true)}
+                  onClick={() => onRateProject(proj.id, proj.rating, !proj.savedAsSkill)}
                   className="inline-flex items-center gap-1 rounded-lg border border-violet-500/30 bg-violet-500/15 px-2.5 py-1.5 text-xs font-medium text-violet-200 transition hover:bg-violet-500/25"
                 >
                   <BookmarkPlus className="h-3.5 w-3.5" />
-                  Save as Skill
+                  {proj.savedAsSkill ? "Remove bookmark" : "Bookmark"}
                 </button>
               </div>
             </div>

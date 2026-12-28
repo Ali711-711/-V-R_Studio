@@ -14,11 +14,14 @@ export async function GET() {
 export async function PATCH(request: Request) {
   try {
     const body = (await request.json()) as { id?: string; enabled?: boolean };
-    if (!body.id || typeof body.enabled !== "boolean") {
+    if (typeof body.id !== "string" || !body.id || typeof body.enabled !== "boolean") {
       return NextResponse.json(
         { error: "Both 'id' (string) and 'enabled' (boolean) are required." },
-        { status: 400 }
+        { status: 400 },
       );
+    }
+    if (!(await getLocalSkills()).some((skill) => skill.id === body.id)) {
+      return NextResponse.json({ error: "Unknown local skill" }, { status: 404 });
     }
     await setLocalSkillEnabled(body.id, body.enabled);
     const skills = await getLocalSkills();
@@ -27,9 +30,6 @@ export async function PATCH(request: Request) {
       enabledCount: skills.filter((s) => s.enabled).length,
     });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to update skill state" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to update skill state" }, { status: 500 });
   }
 }

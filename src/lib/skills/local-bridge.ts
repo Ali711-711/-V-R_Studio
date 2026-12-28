@@ -1,8 +1,9 @@
+import "server-only";
 import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import type { LocalSkillEntry } from "@/types/studio";
-import { readJsonFile, writeJsonFile } from "@/lib/storage/json-store";
+import { readJsonFile, updateJsonFile } from "@/lib/storage/json-store";
 
 const SKILL_STATE_FILE = "local-skills-state.json";
 
@@ -27,6 +28,14 @@ function parseFrontmatter(markdown: string): SkillFrontmatter {
   const verMatch = block.match(/^\s*version:\s*["']?(.+?)["']?\s*$/m);
   if (verMatch) result.version = verMatch[1].trim();
 
+  for (const key of ["name", "description", "version"] as const) {
+    if (
+      /(?:api[_ -]?key|password|secret|access[_ -]?token)\s*[:=]|(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/i.test(
+        result[key] ?? "",
+      )
+    )
+      delete result[key];
+  }
   return result;
 }
 
@@ -35,13 +44,29 @@ function categorizeSkill(name: string, description: string): LocalSkillEntry["ca
   if (text.includes("video") || text.includes("motion") || text.includes("remotion")) {
     return "video-motion";
   }
-  if (text.includes("image") || text.includes("figma") || text.includes("canva") || text.includes("mobbin") || text.includes("design")) {
+  if (
+    text.includes("image") ||
+    text.includes("figma") ||
+    text.includes("canva") ||
+    text.includes("mobbin") ||
+    text.includes("design")
+  ) {
     return "image-design";
   }
-  if (text.includes("copy") || text.includes("ad-creative") || text.includes("social") || text.includes("email")) {
+  if (
+    text.includes("copy") ||
+    text.includes("ad-creative") ||
+    text.includes("social") ||
+    text.includes("email")
+  ) {
     return "copy-creative";
   }
-  if (text.includes("review") || text.includes("skill") || text.includes("code") || text.includes("mcp")) {
+  if (
+    text.includes("review") ||
+    text.includes("skill") ||
+    text.includes("code") ||
+    text.includes("mcp")
+  ) {
     return "engineering";
   }
   return "growth-strategy";
@@ -50,21 +75,31 @@ function categorizeSkill(name: string, description: string): LocalSkillEntry["ca
 async function scanSkillRoot(
   rootDir: string,
   source: LocalSkillEntry["source"],
-  enabledMap: Record<string, boolean>
+  enabledMap: Record<string, boolean>,
 ): Promise<LocalSkillEntry[]> {
   const entries: LocalSkillEntry[] = [];
   try {
+    // Refuse redirected roots, junctions, skill directories and file links.
+    if (path.relative(rootDir, await fs.realpath(rootDir)) !== "") return [];
     const dirItems = await fs.readdir(rootDir, { withFileTypes: true });
     for (const item of dirItems) {
       if (!item.isDirectory()) continue;
       const skillFile = path.join(rootDir, item.name, "SKILL.md");
       try {
-        const content = await fs.readFile(skillFile, "utf8");
-        const meta = parseFrontmatter(content);
+        if (!(await fs.lstat(skillFile)).isFile()) continue;
+        const handle = await fs.open(skillFile, "r");
+        let meta: SkillFrontmatter = {};
+        try {
+          // Bound all reads and never return markdown bodies to the browser.
+          const header = Buffer.alloc(8192);
+          const { bytesRead } = await handle.read(header, 0, header.length, 0);
+          meta = parseFrontmatter(header.toString("utf8", 0, bytesRead).replace(/^\uFEFF/, ""));
+        } finally {
+          await handle.close();
+        }
         const name = meta.name || item.name;
-        const id = `${source}:${name}`;
-        const description =
-          meta.description || `Local skill discovered at ${item.name}/SKILL.md`;
+        const id = `${source}:${item.name}`;
+        const description = meta.description || `Local skill discovered at ${item.name}/SKILL.md`;
         const category = categorizeSkill(name, description);
 
         const defaultEnabled =
@@ -77,10 +112,10 @@ async function scanSkillRoot(
           id,
           name,
           source,
-          path: skillFile,
+          path: `${item.name}/SKILL.md`,
           description,
           category,
-          enabled: id in enabledMap ? enabledMap[id] : defaultEnabled,
+          enabled: enabledMap[id] ?? enabledMap[`${source}:${name}`] ?? defaultEnabled,
           version: meta.version,
         });
       } catch {
@@ -102,9 +137,10 @@ export async function getLocalSkills(): Promise<LocalSkillEntry[]> {
     { dir: path.join(home, ".codex", "skills", ".system"), source: "codex-system" },
   ];
 
-  const batches = await Promise.all(
-    roots.map((r) => scanSkillRoot(r.dir, r.source, enabledMap))
-  );
+  // Gemini plugin settings and credentials are outside the scan.
+  const plugins = path.join(home, ".gemini", "config", "plugins");
+  roots.push({ dir: plugins, source: "plugin-skill" });
+  const batches = await Promise.all(roots.map((r) => scanSkillRoot(r.dir, r.source, enabledMap)));
 
   const all = batches.flat();
   const priorityOrder: Record<LocalSkillEntry["category"], number> = {
@@ -124,10 +160,10 @@ export async function getLocalSkills(): Promise<LocalSkillEntry[]> {
 
 export async function setLocalSkillEnabled(
   skillId: string,
-  enabled: boolean
+  enabled: boolean,
 ): Promise<Record<string, boolean>> {
-  const enabledMap = await readJsonFile<Record<string, boolean>>(SKILL_STATE_FILE, {});
-  enabledMap[skillId] = enabled;
-  await writeJsonFile(SKILL_STATE_FILE, enabledMap);
-  return enabledMap;
+  return updateJsonFile<Record<string, boolean>>(SKILL_STATE_FILE, {}, (state) => ({
+    ...state,
+    [skillId]: enabled,
+  }));
 }
