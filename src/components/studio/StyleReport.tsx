@@ -15,18 +15,20 @@ interface Props {
 }
 
 export function Analyzer({ lab, media, file, loading, onChoose, onApply, onViewLab, onNotify }: Props) {
+  const { tr } = useLanguage();
+
   const { report, busy, error, extract, knowledge } = lab;
   const name = file?.name ?? media?.filename;
   const saved = knowledge?.styles.find((pack) => pack.id === report?.id);
   return (
     <div className="space-y-4">
       <div className="row wrap">
-        <h2 className="text-xl font-semibold tracking-tight">Reference Analyzer</h2>
+        <h2 className="text-xl font-semibold tracking-tight">{tr("Reference Analyzer")}</h2>
         <label className="sub-action cursor-pointer focus-within:ring-2">
-          <Upload /> {name ? "Replace video" : "Choose video"}
+          <Upload /> {name ? tr("Replace video") : tr("Choose video")}
           <input
             className="sr-only"
-            aria-label="Analyzer video"
+            aria-label={tr("Analyzer video")}
             type="file"
             accept=".mp4,.mov,.webm"
             onChange={(e) => {
@@ -51,36 +53,37 @@ export function Analyzer({ lab, media, file, loading, onChoose, onApply, onViewL
         )}
         <div className="row wrap">
           <div className="min-w-0 flex-1">
-            <h3>{name || "Drop your reference here"}</h3>
+            <h3>{name || tr("Drop your reference here")}</h3>
             <p className="mt-1 text-xs text-slate-400">
               {loading
-                ? "Reading video…"
+                ? tr("Reading video…")
                 : media
                   ? `${media.width} × ${media.height} · ${media.durationSec.toFixed(2)}s · Browser preview`
                   : name
-                    ? "Preview unavailable. Try extracting with FFmpeg."
-                    : "MP4, MOV or WebM · Up to 256 MiB"}
+                    ? tr("Preview unavailable. Try extracting with FFmpeg.")
+                    : tr("MP4, MOV or WebM · Up to 256 MiB")}
             </p>
           </div>
           {name && (
             <button className="action" disabled={busy || loading} onClick={() => extract()}>
               <ScanLine />
-              {busy ? "Analyzing…" : report ? "Extract again" : "Extract Style DNA"}
+              {busy ? tr("Analyzing…") : report ? tr("Extract again") : tr("Extract Style DNA")}
             </button>
           )}
         </div>
         <p className="text-xs text-slate-400">
-          Extraction stores the video on the local studio server and samples up to 90 seconds. Each run
-          keeps a new copy in data/uploads.
+          {tr(
+            "Extraction stores the video on the local studio server and samples up to 90 seconds. Each run keeps a new copy in data/uploads.",
+          )}{" "}
         </p>
         {busy && (
           <p role="status" className="text-indigo-300">
-            Reading frames and audio. The first Python analysis can take a minute.
+            {tr("Reading frames and audio. The first Python analysis can take a minute.")}{" "}
           </p>
         )}
         {error && (
           <p role="alert" className="text-amber-200">
-            {error}
+            {tr(error)}
           </p>
         )}
       </section>
@@ -107,6 +110,8 @@ function Report({
   onApply,
   onViewLab,
 }: Pick<Props, "lab" | "onNotify" | "onApply" | "onViewLab"> & { dna: StyleDNA; saved?: StylePack }) {
+  const { tr } = useLanguage();
+
   const [name, setName] = useState(dna.filename.replace(/\.[^.]+$/, "").slice(0, 80));
   const stats = [
     ["Cuts", dna.cuts?.length],
@@ -120,7 +125,11 @@ function Report({
         <div className="row wrap">
           <h3>
             <Activity />
-            {dna.frameCount ? "Style DNA" : dna.width ? "Metadata only" : "Analysis unavailable"}
+            {dna.frameCount
+              ? tr("Style DNA")
+              : dna.width
+                ? tr("Metadata only")
+                : tr("Analysis unavailable")}
           </h3>
           <span className="text-xs text-slate-400">{dna.sources.join(" · ")}</span>
         </div>
@@ -145,7 +154,7 @@ function Report({
                 </div>
               ))}
             </div>
-            <div className="flex overflow-hidden rounded-md" aria-label="Shot durations">
+            <div className="flex overflow-hidden rounded-md" aria-label={tr("Shot durations")}>
               {dna.shots.map((sec, i) => (
                 <span
                   key={i}
@@ -157,12 +166,14 @@ function Report({
             </div>
             <details className="text-xs text-slate-300">
               <summary className="cursor-pointer">
-                Shot timing · {dna.shots.length} shots over {dna.sampledSec}s
+                {tr("Shot timing ·")} {dna.shots.length} {tr("shots over")} {dna.sampledSec}s
               </summary>
               <div className="max-h-44 overflow-auto mt-2">
                 {dna.shots.map((s, i) => (
                   <div className="row border-t border-white/10 py-2" key={i}>
-                    <span>Shot {i + 1}</span>
+                    <span>
+                      {tr("Shot")} {i + 1}
+                    </span>
                     <span>
                       {dna.cuts?.[i - 1] ?? 0}s – {dna.cuts?.[i] ?? dna.sampledSec}s
                     </span>
@@ -173,7 +184,7 @@ function Report({
             </details>
             <h3>
               <Palette />
-              Palette &amp; lighting
+              {tr("Palette & lighting")}{" "}
             </h3>
             <div className="flex flex-wrap gap-2">
               {dna.palette.map((hex) => (
@@ -198,12 +209,14 @@ function Report({
               ))}
             </div>
             <p className="text-sm text-slate-300">
-              {dna.lighting} · {dna.brightness}% luma · {dna.motion ?? "Motion unavailable"}
+              {dna.lighting} · {dna.brightness}
+              {tr("% luma ·")} {dna.motion ?? "Motion unavailable"}
               {dna.flowPx !== null && ` · Optical flow ${dna.flowPx} px/sample`}
             </p>
             <p className="text-xs text-slate-400">
-              Cuts, lighting and tempo are estimates. Frame change includes subject motion and edits.
-              Camera rigs and captions remain editorial choices.
+              {tr(
+                "Cuts, lighting and tempo are estimates. Frame change includes subject motion and edits. Camera rigs and captions remain editorial choices.",
+              )}{" "}
             </p>
           </>
         )}
@@ -220,19 +233,19 @@ function Report({
           {saved ? (
             <>
               <button className="text-btn" onClick={onViewLab}>
-                View {saved.name} in Lab <ArrowRight />
+                {tr("View")} {saved.name} {tr("in Lab")} <ArrowRight />
               </button>
               <button className="action" onClick={() => onApply(saved)}>
-                Apply to Create Studio
+                {tr("Apply to Create Studio")}{" "}
               </button>
             </>
           ) : (
             <>
               <input
-                aria-label="Skill pack name"
+                aria-label={tr("Skill pack name")}
                 className="min-w-0 basis-44 grow rounded-lg bg-[#0a0d18] p-3 text-sm"
                 maxLength={80}
-                placeholder="Skill pack name"
+                placeholder={tr("Skill pack name")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -242,7 +255,7 @@ function Report({
                 onClick={() => lab.savePack(name)}
               >
                 <BookmarkPlus />
-                {lab.savingPack ? "Saving…" : "Save as Skill Pack"}
+                {lab.savingPack ? tr("Saving…") : tr("Save as Skill Pack")}
               </button>
             </>
           )}
@@ -251,3 +264,5 @@ function Report({
     </div>
   );
 }
+
+import { useLanguage } from "./language";

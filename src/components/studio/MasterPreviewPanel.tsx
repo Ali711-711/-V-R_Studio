@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import { StudioMovie } from "@/motion/StudioMovie";
 import { fps, frames, dimensions, end } from "@/lib/timeline";
-import { ExportPanel } from "./ExportPanel";
+
 import { clock } from "@/lib/timing";
 import {
   CheckCircle2,
@@ -41,7 +41,7 @@ interface MasterPreviewPanelProps {
   seed: SeedFrame | null;
   seek: { time: number };
   onCompareEmpty: (input: File) => void;
-  onExportSpec: () => void;
+  settings: () => void;
 }
 
 const STAGES: Array<{ id: PipelineStage; label: string }> = [
@@ -65,8 +65,10 @@ export function MasterPreviewPanel({
   seed,
   seek,
   onCompareEmpty,
-  onExportSpec,
+  settings,
 }: MasterPreviewPanelProps) {
+  const { tr } = useLanguage();
+
   const [isPlaying, setIsPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [compareRef, setCompareRef] = useState(false);
@@ -141,17 +143,27 @@ export function MasterPreviewPanel({
 
   return (
     <aside className="preview">
-      <div className="row">
-        <h2 className="section-name">
-          <MonitorPlay />
-          Master Preview
-        </h2>
-        <span className="live">Remotion · 30 fps</span>
-      </div>
+      <div className="viewer-head">
+        <button onClick={settings} disabled={uploading} dir="ltr">
+          {aspectRatio} · {resolution}
+        </button>{" "}
+        <button
+          className="compare"
+          role="switch"
+          aria-checked={compareRef}
+          onClick={() => setCompareRef(!compareRef)}
+        >
+          <Columns2 /> {tr("Compare Reference")} <span />
+        </button>
+      </div>{" "}
       <div className={compareRef ? "monitor split" : "monitor"}>
         <div
           className="frame"
-          style={{ aspectRatio: w / h, width: `min(100%, var(--frame-height) * ${w / h})` }}
+          dir="ltr"
+          style={{
+            aspectRatio: w / h,
+            width: `min(100%, var(--frame-height) * ${w / h})`,
+          }}
         >
           <Player
             ref={movie}
@@ -167,7 +179,7 @@ export function MasterPreviewPanel({
             style={{ width: "100%", height: "100%" }}
             errorFallback={() => (
               <div style={{ color: "white", fontSize: 55 }}>
-                Preview unavailable. Check imported media.
+                {tr("Preview unavailable. Check imported media.")}{" "}
               </div>
             )}
           />
@@ -180,12 +192,12 @@ export function MasterPreviewPanel({
               muted
               loop
               playsInline
-              aria-label="Reference video"
+              aria-label={tr("Reference video")}
             />
           ) : (
             <button className="add-ref" onClick={() => file.current?.click()}>
               <Upload />
-              Add reference
+              {tr("Add reference")}{" "}
             </button>
           ))}
         <input
@@ -193,23 +205,23 @@ export function MasterPreviewPanel({
           type="file"
           accept="video/*"
           ref={file}
-          aria-label="Compare video"
+          aria-label={tr("Compare video")}
           onChange={(e) => {
             if (e.target.files?.[0]) onCompareEmpty(e.target.files[0]);
             e.target.value = "";
           }}
         />
       </div>
-      <div className="playbar">
+      <div className="playbar" dir="ltr">
         <button
-          aria-label="Previous beat"
+          aria-label={tr("Previous beat")}
           onClick={() => scrub(starts.filter((s) => s < time - 0.05).at(-1) ?? starts.at(-1) ?? 0)}
         >
           <SkipBack />
         </button>
         <button
           className="play"
-          aria-label={isPlaying ? "Pause Preview" : "Play Preview"}
+          aria-label={isPlaying ? tr("Pause Preview") : tr("Play Preview")}
           onClick={() => {
             if (isPlaying) movie.current?.pause();
             else movie.current?.play();
@@ -217,14 +229,17 @@ export function MasterPreviewPanel({
         >
           {isPlaying ? <Pause /> : <Play />}
         </button>
-        <button aria-label="Next beat" onClick={() => scrub(starts.find((s) => s > time + 0.01) ?? 0)}>
+        <button
+          aria-label={tr("Next beat")}
+          onClick={() => scrub(starts.find((s) => s > time + 0.01) ?? 0)}
+        >
           <SkipForward />
         </button>
         <span>
           {clock(time)} <small>/ {clock(durationSec)}</small>
         </span>
       </div>
-      <div className="scrub">
+      <div className="scrub" dir="ltr">
         {beats.map((beat) => (
           <span
             key={beat.id}
@@ -242,28 +257,15 @@ export function MasterPreviewPanel({
           max={durationSec}
           step={0.01}
           value={time}
-          aria-label="Seek preview"
+          aria-label={tr("Seek preview")}
           onChange={(e) => scrub(Number(e.target.value))}
           style={{
             background: `linear-gradient(to right,#9980ff ${(time / durationSec) * 100}%,transparent 0)`,
           }}
         />
       </div>
-      <div className="row meta">
-        <span>{aspectRatio}</span>
-        <span>{resolution}</span>
-        <span>{durationSec} sec</span>
-      </div>
-      <button
-        className="compare"
-        role="switch"
-        aria-checked={compareRef}
-        onClick={() => setCompareRef(!compareRef)}
-      >
-        <Columns2 /> Compare with Reference <span />
-      </button>
-      <div className="pipeline">
-        <h3>Studio pipeline</h3>
+      <details className="pipeline">
+        <summary>{tr("Studio pipeline")}</summary>
         <div>
           {STAGES.map(({ id, label }, i) => (
             <button
@@ -276,13 +278,14 @@ export function MasterPreviewPanel({
               ) : (
                 <b>{i + 1}</b>
               )}
-              {label}
+              {tr(label)}
             </button>
           ))}
         </div>
         {stage && <p className="mt-3 text-xs text-slate-300">{detail[stage]}</p>}
-      </div>
-      <ExportPanel edit={edit} disabled={uploading} spec={onExportSpec} />
+      </details>
     </aside>
   );
 }
+
+import { useLanguage } from "./language";

@@ -3,15 +3,9 @@ import React, { useState } from "react";
 import { Download, Film, X } from "lucide-react";
 import type { Edit } from "@/types/studio";
 
-export function ExportPanel({
-  edit,
-  disabled,
-  spec,
-}: {
-  edit: Edit;
-  disabled: boolean;
-  spec: () => void;
-}) {
+export function ExportPanel({ edit, disabled }: { edit: Edit; disabled: boolean }) {
+  const { tr } = useLanguage();
+
   const [running, start] = useState(false);
   const [job, setJob] = useState("");
   const [stage, label] = useState("");
@@ -86,38 +80,52 @@ export function ExportPanel({
       <div>
         <button className="action" disabled={disabled || running} onClick={render}>
           <Film />
-          {running ? "Rendering…" : "Export MP4"}
-        </button>
-        <button className="sub-action" onClick={spec}>
-          <Download />
-          Export edit spec <span>JSON</span>
+          {running ? tr("Rendering…") : tr("Export MP4")}
         </button>
       </div>
-      {running ? (
-        <div className="render-progress" role="status">
-          <span>
-            {stopping ? "Cancelling…" : stage}{" "}
-            {progress !== undefined && !stopping ? progress + "%" : ""}
-          </span>
-          <button disabled={!job || stopping} onClick={cancel}>
-            <X />
-            Cancel
-          </button>
-          <progress max={100} value={progress} />
+      {(running || file || stage || error) && (
+        <div className="render-box">
+          {!running && (
+            <button
+              aria-label={tr("Close export")}
+              onClick={() => {
+                setFile("");
+                label("");
+                fail("");
+              }}
+            >
+              <X />
+            </button>
+          )}
+          {running ? (
+            <div className="render-progress" role="status">
+              <span>
+                {stopping ? tr("Cancelling…") : tr(stage)}{" "}
+                {progress !== undefined && !stopping ? progress + "%" : ""}
+              </span>
+              <button disabled={!job || stopping} onClick={cancel}>
+                <X />
+                {tr("Cancel")}{" "}
+              </button>
+              <progress max={100} value={progress} />
+            </div>
+          ) : (
+            stage && <p>{tr(stage)}</p>
+          )}
+          {error && (
+            <p role="alert" className="text-rose-300">
+              {tr(error)}
+            </p>
+          )}
+          {file && (
+            <a href={"/api/render?id=" + file} download>
+              {tr("Download MP4")} <Download size={14} />
+            </a>
+          )}
         </div>
-      ) : (
-        stage && <p>{stage}</p>
-      )}
-      {error && (
-        <p role="alert" className="text-rose-300">
-          {error}
-        </p>
-      )}
-      {file && (
-        <a href={"/api/render?id=" + file} download>
-          Download rendered snapshot · MP4 <Download size={14} />
-        </a>
-      )}
+      )}{" "}
     </div>
   );
 }
+
+import { useLanguage } from "./language";

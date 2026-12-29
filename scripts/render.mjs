@@ -1,6 +1,6 @@
 // Forked once per job. Keep Remotion's Node/webpack dependencies outside Next's server bundle.
 import { existsSync } from "node:fs";
-import { mkdir, copyFile, rm, rename, mkdtemp } from "node:fs/promises";
+import { cp, mkdir, copyFile, rm, rename, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
@@ -18,7 +18,11 @@ function progress(stage, value) {
 }
 const check = () => controller.signal.throwIfAborted();
 const run = (args) =>
-  promisify(execFile)("ffmpeg", args, { windowsHide: true, signal: controller.signal, timeout: 120000 });
+  promisify(execFile)("ffmpeg", args, {
+    windowsHide: true,
+    signal: controller.signal,
+    timeout: 120000,
+  });
 function browser() {
   const { ProgramFiles, LOCALAPPDATA } = process.env;
   const roots = [ProgramFiles, process.env["ProgramFiles(x86)"], LOCALAPPDATA].filter(Boolean);
@@ -64,6 +68,7 @@ async function render({ id, edit }) {
   const partial = target + ".part";
   try {
     await mkdir(assets);
+    await cp("public/fonts", path.join(assets, "fonts"), { recursive: true });
     await mkdir(path.dirname(target), { recursive: true });
     const keys = new Set(
       [edit.seedAsset, ...edit.tracks.flatMap((t) => t.clips.map((c) => c.asset))].filter(Boolean),
@@ -161,7 +166,9 @@ process.on("message", async (data) => {
         };
   }
   if (controller.signal.aborted) {
-    await rm(path.resolve("data/renders", data.id + ".mp4"), { force: true }).catch(() => {});
+    await rm(path.resolve("data/renders", data.id + ".mp4"), {
+      force: true,
+    }).catch(() => {});
     result = { cancelled: true };
   }
   if (process.connected) process.send(result, () => process.exit(0));

@@ -102,6 +102,8 @@ export function CreateStudioTab({
   cameraDictionary,
   onNotify,
 }: CreateStudioTabProps) {
+  const { tr } = useLanguage();
+
   const videoInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
@@ -223,7 +225,7 @@ export function CreateStudioTab({
             ))}
           </div>
           <button className="text-btn" onClick={removeStyle}>
-            Detach style
+            {tr("Detach style")}{" "}
           </button>
         </div>
       )}
@@ -232,18 +234,18 @@ export function CreateStudioTab({
           <div className="row">
             <h3>
               <Film />
-              Reference video
+              {tr("Reference video")}{" "}
             </h3>
             <button className="text-btn" onClick={() => setLinkMode(!linkMode)}>
               {linkMode ? (
                 <>
                   <Upload />
-                  File
+                  {tr("File")}{" "}
                 </>
               ) : (
                 <>
                   <Link2 />
-                  Link
+                  {tr("Link")}{" "}
                 </>
               )}
             </button>
@@ -253,7 +255,7 @@ export function CreateStudioTab({
             type="file"
             hidden
             accept="video/*"
-            aria-label="Upload reference video"
+            aria-label={tr("Upload reference video")}
             onChange={(e) => {
               if (e.target.files?.[0]) loadReference(e.target.files[0]);
               e.target.value = "";
@@ -271,12 +273,12 @@ export function CreateStudioTab({
               <input
                 required
                 type="url"
-                placeholder="Direct video URL"
-                aria-label="Direct video URL"
+                placeholder={tr("Direct video URL")}
+                aria-label={tr("Direct video URL")}
                 value={refUrl}
                 onChange={(e) => setRefUrl(e.target.value)}
               />
-              <button className="sub-action">Load video link</button>
+              <button className="sub-action">{tr("Load video link")}</button>
             </form>
           ) : (
             <button
@@ -288,14 +290,14 @@ export function CreateStudioTab({
               <Upload />
               <strong>
                 {loading
-                  ? "Opening video…"
-                  : videoFile?.name || reference?.filename || "Upload or drop video"}
+                  ? tr("Opening video…")
+                  : videoFile?.name || reference?.filename || tr("Upload or drop video")}
               </strong>
               <small>
                 {reference
                   ? `${reference.width} × ${reference.height} · ${reference.durationSec.toFixed(1)}s`
                   : videoFile
-                    ? "Use server extraction"
+                    ? tr("Use server extraction")
                     : savedMedia.reference
                       ? "Relink " + savedMedia.reference
                       : "MP4, MOV, WebM"}
@@ -305,13 +307,13 @@ export function CreateStudioTab({
           {(reference || videoFile) && (
             <button className="text-btn mt-2" onClick={openAnalyzer}>
               <Sparkles />
-              Reference Analyzer
+              {tr("Reference Analyzer")}{" "}
             </button>
           )}
           {(reference || videoFile || savedMedia.reference || loading) && (
             <button className="text-btn mt-2" onClick={() => loadReference(null)}>
               <X />
-              Remove reference
+              {tr("Remove reference")}{" "}
             </button>
           )}
         </section>
@@ -319,7 +321,7 @@ export function CreateStudioTab({
           <div className="row">
             <h3>
               <ImageIcon />
-              Product / seed frame
+              {tr("Product / seed frame")}{" "}
             </h3>
             <button
               className="text-btn"
@@ -328,12 +330,12 @@ export function CreateStudioTab({
               {assetTab === "upload" ? (
                 <>
                   <Sparkles />
-                  Prompt
+                  {tr("Prompt")}{" "}
                 </>
               ) : (
                 <>
                   <Upload />
-                  File
+                  {tr("File")}{" "}
                 </>
               )}
             </button>
@@ -343,7 +345,7 @@ export function CreateStudioTab({
             hidden
             type="file"
             accept="image/png,image/jpeg,image/webp"
-            aria-label="Upload seed frame"
+            aria-label={tr("Upload seed frame")}
             onChange={(e) => {
               if (e.target.files?.[0]) loadSeed(e.target.files[0]);
               e.target.value = "";
@@ -357,10 +359,10 @@ export function CreateStudioTab({
               onDrop={(e) => drop(e, loadSeed)}
             >
               {seed ? <img src={seed.src} alt="" className="h-10 rounded" /> : <ImageIcon />}
-              <strong>{seed?.name || "Upload or drop image"}</strong>
+              <strong>{seed?.name || tr("Upload or drop image")}</strong>
               <small>
                 {seed
-                  ? "Click to replace"
+                  ? tr("Click to replace")
                   : savedMedia.seed
                     ? "Relink " + savedMedia.seed
                     : "PNG, JPG, WebP"}
@@ -369,25 +371,29 @@ export function CreateStudioTab({
           ) : (
             <div className="stack">
               <input
-                aria-label="Subject"
+                aria-label={tr("Subject")}
                 value={imgSubject}
                 onChange={(e) => setImgSubject(e.target.value)}
               />
               <input
-                aria-label="Lighting"
+                aria-label={tr("Lighting")}
                 value={imgLighting}
                 onChange={(e) => setImgLighting(e.target.value)}
               />
-              <input aria-label="Style" value={imgStyle} onChange={(e) => setImgStyle(e.target.value)} />
+              <input
+                aria-label={tr("Style")}
+                value={imgStyle}
+                onChange={(e) => setImgStyle(e.target.value)}
+              />
               <button className="sub-action" onClick={handleComposeImagePrompt}>
-                Apply image prompt
+                {tr("Apply image prompt")}{" "}
               </button>
             </div>
           )}
           {(seed || savedMedia.seed) && (
             <button className="text-btn mt-2" onClick={() => loadSeed(null)}>
               <X />
-              Remove seed
+              {tr("Remove seed")}{" "}
             </button>
           )}
         </section>
@@ -396,17 +402,17 @@ export function CreateStudioTab({
         <div className="row">
           <h3>
             <Clapperboard />
-            Video idea &amp; script
+            {tr("Video idea & script")}{" "}
           </h3>
           <button className="text-btn" onClick={handleSurpriseMe}>
             <Shuffle />
-            Surprise me
+            {tr("Surprise me")}{" "}
           </button>
         </div>
         <textarea
-          aria-label="Video idea"
+          aria-label={tr("Video idea")}
           rows={3}
-          placeholder="Describe your subject, action, camera, style and mood…"
+          placeholder={tr("Describe your subject, action, camera, style and mood…")}
           value={ideaPrompt}
           onChange={(e) => {
             onPromptEdit(ideaPrompt);
@@ -418,7 +424,7 @@ export function CreateStudioTab({
             <Camera />
             <select
               value={selectedCameraId}
-              aria-label="Camera Rig Preset"
+              aria-label={tr("Camera Rig Preset")}
               onChange={(e) => {
                 onCameraPin(true);
                 setSelectedCameraId(e.target.value);
@@ -426,19 +432,19 @@ export function CreateStudioTab({
             >
               {cameraDictionary.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {tr(c.name)}
                 </option>
               ))}
             </select>
           </label>
           <button className="action" disabled={isEnhancing || locked} onClick={handleEnhancePrompt}>
             <Wand2 />
-            {isEnhancing ? "Enhancing…" : "Enhance prompt"}
+            {isEnhancing ? tr("Enhancing…") : tr("Enhance prompt")}
           </button>
         </div>
         {cameraPinned && autoEnhance && (
           <button className="text-btn mt-2" onClick={() => onCameraPin(false)}>
-            Allow learned camera choices
+            {tr("Allow learned camera choices")}{" "}
           </button>
         )}
         {formulaUsed && (
@@ -453,17 +459,20 @@ export function CreateStudioTab({
         <div className="row">
           <h3>
             <Layers />
-            Storyboard <span>{beats.length} beats</span>
+            {tr("Storyboard")}{" "}
+            <span>
+              {beats.length} {tr("beats")}
+            </span>
           </h3>
           <button className="text-btn" disabled={locked} onClick={handleAddBeat}>
             <Plus />
-            Add beat
+            {tr("Add beat")}{" "}
           </button>
         </div>
         <div className="beat headings">
-          <span>Shot</span>
-          <span>Camera</span>
-          <span>Overlay text</span>
+          <span>{tr("Shot")}</span>
+          <span>{tr("Camera")}</span>
+          <span>{tr("Overlay text")}</span>
         </div>
         {beats.map((beat, idx) => {
           const start = beat.start;
@@ -491,14 +500,14 @@ export function CreateStudioTab({
                   <Play />
                 </span>
                 <span>
-                  {beat.shotType}
+                  {tr(beat.shotType)}
                   <small>
                     {clock(start)} · {beat.durationSec}s
                   </small>
                 </span>
               </button>
               <span className="rig" title={beat.transition}>
-                {beat.cameraMove}
+                {tr(beat.cameraMove)}
               </span>
               <input
                 aria-label={`Beat ${idx + 1} overlay`}
@@ -530,3 +539,5 @@ export function CreateStudioTab({
     </div>
   );
 }
+
+import { useLanguage } from "./language";

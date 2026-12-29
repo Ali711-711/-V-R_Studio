@@ -131,7 +131,16 @@ export function useDirector({ lab, engine, goal, product, tracks, open, apply }:
         );
         next = await send<DirectorPlan>(
           "",
-          { analysisId: report.id, goal, product, oldBrand: old, brand, keepAudio, packId, vision },
+          {
+            analysisId: report.id,
+            goal,
+            product,
+            oldBrand: old,
+            brand,
+            keepAudio,
+            packId,
+            vision,
+          },
           signal,
         );
         setPlan(next);
@@ -239,20 +248,24 @@ export function useDirector({ lab, engine, goal, product, tracks, open, apply }:
 }
 type Controls = ReturnType<typeof useDirector>;
 export function Launch({ d, ready, open }: { d: Controls; ready: boolean; open: () => void }) {
+  const { tr } = useLanguage();
+
   return (
     <div className="launch">
       <button className="text-btn" onClick={open}>
         <Clapperboard />
-        Reference director <ArrowRight />
+        {tr("Reference director")} <ArrowRight />
       </button>
       <button className="action" disabled={!ready || d.busy} onClick={() => d.run("full")}>
         <Wand2 />
-        Generate Full Sequence
+        {tr("Create from Reference")}{" "}
       </button>
       <small>
         {ready
-          ? d.mode + " · Replaces timeline" + (d.remote ? " · Provider charges may apply" : "")
-          : "Add a reference, product image and goal to build a sequence."}
+          ? tr(d.mode) +
+            tr(" · Replaces timeline") +
+            (d.remote ? tr(" · Provider charges may apply") : "")
+          : tr("Add a reference, product image and goal to build a sequence.")}
       </small>
     </div>
   );
@@ -286,6 +299,8 @@ export function Director({
   timeline: () => void;
   linked: boolean;
 }) {
+  const { tr } = useLanguage();
+
   const p = d.plan;
   const ready = !!(seed?.asset && goal.trim() && (reference || p)) && !loading && !d.busy;
   return (
@@ -294,21 +309,22 @@ export function Director({
         <div className="row wrap">
           <h3>
             <Clapperboard />
-            Reference director
+            {tr("Create from Reference")}{" "}
           </h3>
-          <span className="mode">{d.mode}</span>
+          <span className="mode">{tr(d.mode)}</span>
         </div>
         <fieldset disabled={d.busy}>
           <div className="pair">
             <label className="picker">
               <Film />
               <span>
-                Reference video<b>{reference || "Choose MP4, MOV or WebM"}</b>
+                {tr("Reference video")}
+                <b>{reference || tr("Choose MP4, MOV or WebM")}</b>
               </span>
               <input
                 type="file"
                 accept=".mp4,.mov,.webm"
-                aria-label="Director reference"
+                aria-label={tr("Director reference")}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) attachVideo(f);
@@ -319,11 +335,12 @@ export function Director({
             <label className="picker">
               {seed ? <img src={seed.src} alt="" /> : <Picture />}
               <span>
-                Product image<b>{seed?.name || "Choose PNG, JPG or WebP"}</b>
+                {tr("Product image")}
+                <b>{seed?.name || tr("Choose PNG, JPG or WebP")}</b>
               </span>
               <input
                 type="file"
-                aria-label="Director product"
+                aria-label={tr("Director product")}
                 accept="image/png,image/jpeg,image/webp"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -334,63 +351,67 @@ export function Director({
             </label>
           </div>
           <label>
-            Production goal
+            {tr("What do you want to create?")}{" "}
             <textarea
-              aria-label="Production goal"
+              dir="auto"
+              aria-label={tr("What do you want to create?")}
               maxLength={1000}
               rows={2}
               value={goal}
               onChange={(e) => onGoal(e.target.value)}
-              placeholder="Replace all Red Bull branding with Code Red"
+              placeholder={tr("Replace all Red Bull branding with Code Red")}
             />
           </label>
-          <div className="pair">
-            <label>
-              Remove brand
-              <input
-                aria-label="Remove brand"
-                maxLength={60}
-                placeholder={d.inferred.oldBrand || "Previous sponsor"}
-                value={d.old}
-                onChange={(e) => d.oldInput(e.target.value)}
-              />
-            </label>
-            <label>
-              Replacement brand
-              <input
-                aria-label="Replacement brand"
-                maxLength={60}
-                placeholder={d.inferred.brand || "From product image"}
-                value={d.brand}
-                onChange={(e) => d.brandInput(e.target.value)}
-              />
-            </label>
-          </div>
-          <div className="pair">
-            <label>
-              Direction preset
-              <select
-                aria-label="Direction preset"
-                value={d.packId}
-                onChange={(e) => d.packInput(e.target.value)}
-              >
-                <option value="">Automatic · Reference style</option>
-                {packs.map((pack) => (
-                  <option value={pack.id} key={pack.id}>
-                    {pack.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="audio-choice">
-              <input
-                type="checkbox"
-                checked={d.keepAudio}
-                onChange={(e) => d.audioInput(e.target.checked)}
-              />
-              Keep reference audio
-            </label>
-          </div>
+          <details>
+            <summary>{tr("Brand and audio settings")}</summary>
+            <div className="pair">
+              <label>
+                {tr("Remove brand")}{" "}
+                <input
+                  aria-label={tr("Remove brand")}
+                  maxLength={60}
+                  placeholder={d.inferred.oldBrand || tr("Previous sponsor")}
+                  value={d.old}
+                  onChange={(e) => d.oldInput(e.target.value)}
+                />
+              </label>
+              <label>
+                {tr("Replacement brand")}{" "}
+                <input
+                  aria-label={tr("Replacement brand")}
+                  maxLength={60}
+                  placeholder={d.inferred.brand || tr("From product image")}
+                  value={d.brand}
+                  onChange={(e) => d.brandInput(e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="pair">
+              <label>
+                {tr("Direction preset")}{" "}
+                <select
+                  aria-label={tr("Direction preset")}
+                  value={d.packId}
+                  onChange={(e) => d.packInput(e.target.value)}
+                >
+                  <option value="">{tr("Automatic · Reference style")}</option>
+                  {packs.map((pack) => (
+                    <option value={pack.id} key={pack.id}>
+                      {pack.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="audio-choice">
+                <input
+                  type="checkbox"
+                  checked={d.keepAudio}
+                  onChange={(e) => d.audioInput(e.target.checked)}
+                />
+                {tr("Keep reference audio")}{" "}
+              </label>
+            </div>
+          </details>
           {d.visionReady && (
             <label className="audio-choice">
               <input
@@ -398,67 +419,68 @@ export function Director({
                 checked={d.vision}
                 onChange={(e) => d.visionInput(e.target.checked)}
               />
-              Send one reference frame per shot to Gemini for visual planning. Charges may apply.
+              {tr(
+                "Send one reference frame per shot to Gemini for visual planning. Charges may apply.",
+              )}{" "}
             </label>
           )}
           <p>
             {d.remote
-              ? "Generation sends each shot prompt and locked images to " +
+              ? tr("Generation sends each shot prompt and locked images to ") +
                 d.mode +
-                ". Provider charges may apply."
-              : "Local placeholders use your image and animated graphics. No AI video generation."}{" "}
-            Full generation replaces the current timeline.{" "}
-            {d.keepAudio ? "Check the mix for spoken branding." : ""}
+                tr(". Provider charges may apply.")
+              : tr("Local preview uses animated graphics.")}{" "}
+            {tr("This replaces your timeline.")}{" "}
+            {d.keepAudio ? tr("Check the mix for spoken branding.") : ""}
           </p>
           <div className="buttons">
             <button className="sub-action" disabled={!ready} onClick={() => d.run("plan")}>
               <ScanLine />
-              Plan shots
+              {tr("Plan shots")}{" "}
             </button>
             <button className="action" disabled={!ready} onClick={() => d.run("full")}>
               <Wand2 />
-              Generate Full Sequence
+              {tr("Create from Reference")}{" "}
             </button>
           </div>
         </fieldset>
         {d.busy && (
           <button className="text-btn mt-3" onClick={d.stop}>
             <CircleStop />
-            Stop sequence
+            {tr("Stop sequence")}{" "}
           </button>
         )}
-        {d.error && <div role="alert">{d.error}</div>}
-        {d.message && <div role="status">{d.message}</div>}
+        {d.error && <div role="alert">{tr(d.error)}</div>}
+        {d.message && <div role="status">{tr(d.message)}</div>}
       </section>
       {p && (
         <section className="shot-plan">
           <div className="row wrap">
             <h3>
-              Production plan{" "}
+              {tr("Production plan")}{" "}
               <span>
-                {p.shots.length} shots · {Number(p.durationSec.toFixed(3))}s
+                {p.shots.length} {tr("shots ·")} {Number(p.durationSec.toFixed(3))}s
               </span>
             </h3>
             {linked && (
               <button className="text-btn" disabled={d.busy} onClick={timeline}>
-                Open timeline
-                <ArrowRight />
+                {tr("Open timeline")} <ArrowRight />
               </button>
             )}
           </div>
           <p>
             {p.sources.join(" · ")}
-            {p.bpm ? " · " + p.bpm + " BPM" : ""} · {p.audio ? "Reference mix" : "Local music"}
+            {p.bpm ? " · " + p.bpm + " BPM" : ""} · {p.audio ? tr("Reference mix") : tr("Local music")}
             {p.pack ? " · " + p.pack : ""}
           </p>
           <p>
-            Roles are suggestions based on{" "}
-            {p.sources.includes("Gemini") ? "Gemini frame analysis" : "pacing and motion"}. Review the
-            reference frames and check generated media for residual branding.
+            {tr("Roles are suggestions based on")}{" "}
+            {p.sources.includes("Gemini") ? tr("Gemini frame analysis") : tr("pacing and motion")}
+            {tr(". Review the reference frames and check generated media for residual branding.")}{" "}
           </p>
           <details className="guard">
             <summary>
-              Exclusions · {p.oldBrand || "Original branding"}
+              {tr("Exclusions ·")} {p.oldBrand || tr("Original branding")}
               {p.brand ? " → " + p.brand : ""}
             </summary>
             <p>{p.shots[0].negative}</p>
@@ -472,28 +494,32 @@ export function Director({
                 <button
                   className="shot-frame"
                   disabled={!linked || d.busy}
-                  title="Seek to shot"
+                  title={tr("Seek to shot")}
                   aria-label={"Preview shot " + (i + 1)}
                   onClick={() => seek(s)}
                 >
-                  {s.thumbnail && <img alt="Reference frame" src={"/api/media?id=" + s.thumbnail} />}{" "}
+                  {s.thumbnail && (
+                    <img alt={tr("Reference frame")} src={"/api/media?id=" + s.thumbnail} />
+                  )}{" "}
                   {linked && <Play />}
                 </button>
                 <div>
                   <strong>
-                    {String(i + 1).padStart(2, "0")} · {s.role}
+                    {String(i + 1).padStart(2, "0")} · {tr(s.role)}
                   </strong>
                   <small>
                     {s.start.toFixed(3)} – {s.end.toFixed(3)}s
                   </small>
                   <small>
                     {s.dirty
-                      ? "Edited · Generate to apply"
+                      ? tr("Edited · Generate to apply")
                       : s.revision
-                        ? (s.provider === "remotion-local" ? "Local placeholder" : labels[s.provider!]) +
+                        ? (s.provider === "remotion-local"
+                            ? tr("Local placeholder")
+                            : labels[s.provider!]) +
                           " · v" +
                           s.revision
-                        : "Planned"}
+                        : tr("Planned")}
                   </small>
                 </div>
                 <button
@@ -503,23 +529,23 @@ export function Director({
                   onClick={() => d.run("one", s.id)}
                 >
                   <RefreshCw />
-                  {s.revision ? "Regenerate Shot" : "Generate"}
+                  {s.revision ? tr("Regenerate Shot") : tr("Generate")}
                 </button>
               </div>
               <div className="shot-notes">
-                <span>{s.role === "Action" ? "No image lock" : "Product locked"}</span>
-                {s.camera} · {s.transition} · {s.lighting}
+                <span>{s.role === "Action" ? tr("No image lock") : tr("Product locked")}</span>
+                {tr(s.camera)} · {tr(s.transition)} · {tr(s.lighting)}
               </div>
               <details>
-                <summary>Edit shot &amp; inspect prompt</summary>
+                <summary>{tr("Edit shot & inspect prompt")}</summary>
                 <fieldset disabled={d.busy}>
                   <p>
                     {s.reason} · {s.motion} ·{" "}
-                    {s.rmsDb === null ? "No measured audio" : s.rmsDb + " dBFS"} · {s.sfx}
+                    {s.rmsDb === null ? tr("No measured audio") : s.rmsDb + " dBFS"} · {s.sfx}
                   </p>
                   <div className="pair">
                     <label>
-                      Shot role
+                      {tr("Shot role")}{" "}
                       <select
                         aria-label={"Shot " + (i + 1) + " role"}
                         value={s.role}
@@ -531,31 +557,37 @@ export function Director({
                         }
                       >
                         {["Hero", "Close-up", "Action"].map((r) => (
-                          <option key={r}>{r}</option>
+                          <option key={r} value={r}>
+                            {tr(r)}
+                          </option>
                         ))}
                       </select>
                     </label>
                     <label>
-                      Camera
+                      {tr("Camera")}{" "}
                       <select value={s.camera} onChange={(e) => d.change(s, { camera: e.target.value })}>
                         {cameras.map((c) => (
-                          <option key={c.id}>{c.name}</option>
+                          <option key={c.id} value={c.name}>
+                            {tr(c.name)}
+                          </option>
                         ))}
                       </select>
                     </label>
                     <label>
-                      Transition
+                      {tr("Transition")}{" "}
                       <select
                         value={s.transition}
                         onChange={(e) => d.change(s, { transition: e.target.value })}
                       >
                         {transitions.map((c) => (
-                          <option key={c}>{c}</option>
+                          <option key={c} value={c}>
+                            {tr(c)}
+                          </option>
                         ))}
                       </select>
                     </label>
                     <label>
-                      Lighting
+                      {tr("Lighting")}{" "}
                       <input
                         maxLength={100}
                         value={s.lighting}
@@ -564,7 +596,7 @@ export function Director({
                     </label>
                   </div>
                   <label>
-                    On-screen text · V3
+                    {tr("On-screen text · V3")}{" "}
                     <input
                       maxLength={180}
                       value={s.text}
@@ -572,7 +604,7 @@ export function Director({
                     />
                   </label>
                   <label>
-                    Action
+                    {tr("Action")}{" "}
                     <textarea
                       rows={3}
                       value={s.action}
@@ -590,3 +622,5 @@ export function Director({
     </div>
   );
 }
+
+import { useLanguage } from "./language";

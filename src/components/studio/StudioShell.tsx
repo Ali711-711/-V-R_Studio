@@ -2,13 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  Activity,
   Boxes,
-  Clapperboard,
   FolderKanban,
   ScanSearch,
   Sparkles,
-  SlidersHorizontal,
   Layers3,
   ChevronRight,
   Pencil,
@@ -43,30 +40,75 @@ import { MasterPreviewPanel } from "./MasterPreviewPanel";
 
 import { Timeline } from "./Timeline";
 import { initialTracks, shots, resize, end, newClip, tick, insert } from "@/lib/timeline";
-import { PanelsTopLeft, ChartGantt } from "lucide-react";
+import { PanelsTopLeft } from "lucide-react";
 import { useKnowledge } from "./useKnowledge";
 import { Analyzer } from "./StyleReport";
 import { applyRhythm } from "@/lib/knowledge/planning";
 import type { StylePack } from "@/types/studio";
 import { useMedia } from "./useMedia";
 
-const NAV_ITEMS: Array<{
-  id: StudioTab;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: "create", label: "Create Studio", icon: Clapperboard },
-  { id: "analyzer", label: "Reference Analyzer", icon: ScanSearch },
-  { id: "skills", label: "Skills & Evolution Lab", icon: Sparkles },
-  { id: "templates", label: "Template & Library Hub", icon: Boxes },
-  { id: "projects", label: "Projects & Render Queue", icon: FolderKanban },
-];
-
+import {
+  Undo2,
+  Redo2,
+  Ellipsis,
+  PanelLeftClose,
+  FolderOpen,
+  Type,
+  Music2,
+  Wand2,
+  Settings2,
+  Film,
+  Upload,
+  Download,
+  Plus,
+  Languages,
+} from "lucide-react";
+import { ExportPanel } from "./ExportPanel";
+import { Voiceover } from "./Voiceover";
+import { addNarration } from "@/lib/voice";
+import { useHistory } from "./useHistory";
+import { Language, translate } from "./language";
+import type { Tools } from "./Timeline";
+const items = [
+  ["uploads", "Uploads", FolderOpen],
+  ["director", "AI Director", Sparkles],
+  ["text", "Text", Type],
+  ["templates", "Templates", Boxes],
+  ["audio", "Audio", Music2],
+  ["effects", "Effects", Wand2],
+  ["projects", "Projects", FolderKanban],
+  ["skills", "Skills & Setup", Settings2],
+] as const;
+type Panel = (typeof items)[number][0] | "analyzer" | "board" | "settings" | "";
 export function StudioShell() {
-  const [activeTab, setActiveTab] = useState<StudioTab>("create");
-
-  // Left Rail Project Controls
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("9:16");
+  const [panel, show] = useState<Panel>("uploads");
+  const [inspect, inspecting] = useState(false);
+  const [ar, language] = useState(false);
+  const [menu, more] = useState(false);
+  const tools = React.useRef<Tools>(null);
+  const tr = ar ? translate : (s: string) => s;
+  useEffect(() => {
+    language(localStorage.getItem("vr-language") === "ar");
+    if (matchMedia("(max-width: 900px)").matches) show("");
+  }, []);
+  useEffect(() => {
+    document.documentElement.dir = ar ? "rtl" : "ltr";
+    document.documentElement.lang = ar ? "ar" : "en";
+  }, [ar]);
+  function open(id: Panel) {
+    show(id);
+    inspecting(false);
+    more(false);
+  }
+  function setActiveTab(tab: StudioTab) {
+    open(tab === "create" ? "uploads" : tab);
+  }
+  function focusClip(value: boolean) {
+    inspecting(value && matchMedia("(max-width: 900px)").matches);
+    if (value && matchMedia("(max-width: 900px)").matches) show("");
+  }
+  // Project settings
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9");
   const [durationSec, setDurationSec] = useState<number>(15);
   const [resolution, setResolution] = useState<Resolution>("1080p");
   const [engine, setEngine] = useState<EngineId>("remotion-local");
@@ -74,9 +116,9 @@ export function StudioShell() {
 
   // Studio State
   const [title, setTitle] = useState("Beyond Orbit");
-  const [ideaPrompt, setIdeaPrompt] = useState(
-    "A lone astronaut stands on a jagged ridge beneath a violet eclipse. Slowly push toward the horizon as light spills across the mountains. Cinematic, atmospheric, and vast.",
-  );
+  const demoIdea =
+    "A lone astronaut stands on a jagged ridge beneath a violet eclipse. Slowly push toward the horizon as light spills across the mountains. Cinematic, atmospheric, and vast.";
+  const [ideaPrompt, setIdeaPrompt] = useState(demoIdea);
   const [styleId, setStyleId] = useState<string>();
   const [cameraPinned, setCameraPinned] = useState(false);
   const [promptBeforeEdit, setPromptBeforeEdit] = useState<string>();
@@ -94,9 +136,6 @@ export function StudioShell() {
   );
   const main = tracks.find((t) => t.id === "V1")!;
   const beats = main.clips;
-  const [view, setView] = useState<"director" | "timeline" | "board">("board");
-  const timeline = view === "timeline";
-  const setTimeline = (next: boolean) => setView(next ? "timeline" : "board");
   const [selected, select] = useState("b1");
   const [time, setTime] = useState(0);
   function setBeats(next: BeatSpec[]) {
@@ -132,7 +171,10 @@ export function StudioShell() {
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [skillStatus, setSkillStatus] = useState("Scanning skills…");
-  const [savedMedia, setSavedMedia] = useState<{ reference?: string | null; seed?: string | null }>({});
+  const [savedMedia, setSavedMedia] = useState<{
+    reference?: string | null;
+    seed?: string | null;
+  }>({});
 
   function changeDuration(seconds: number) {
     retime(seconds);
@@ -164,14 +206,16 @@ export function StudioShell() {
   const seedName = seed?.name ?? savedMedia.seed ?? null;
 
   const edit = React.useMemo(
-    () => ({ tracks, aspectRatio, durationSec, resolution, seedAsset: seed?.asset }),
+    () => ({
+      tracks,
+      aspectRatio,
+      durationSec,
+      resolution,
+      seedAsset: seed?.asset,
+    }),
     [tracks, aspectRatio, durationSec, resolution, seed],
   );
-  const openDirector = () => {
-    setView("director");
-    setActiveTab("create");
-    window.scrollTo({ top: 0, behavior: "instant" });
-  };
+  const openDirector = () => open("director");
   const director = useDirector({
     lab,
     engine,
@@ -187,7 +231,9 @@ export function StudioShell() {
       setTracks(rows);
       const target = rows.find((t) => t.id === "V1")!.clips.find((c) => c.id === (id || p.shots[0].id));
       select(target?.id || "");
-      setSeek({ time: target && id ? target.start + Math.min(0.5, target.durationSec / 2) : 0 });
+      setSeek({
+        time: target && id ? target.start + Math.min(0.5, target.durationSec / 2) : 0,
+      });
     },
   });
   const linked = !!director.plan && beats.some((c) => c.id.startsWith(director.plan!.id + "-"));
@@ -291,7 +337,7 @@ export function StudioShell() {
       if (!res.ok || !data.projects) throw Error();
       setProjects(data.projects);
       await lab.refresh();
-      notify("Saved project to local queue (/data/projects.json).");
+      notify("Project saved.");
     } catch {
       notify("Failed to save project.");
     } finally {
@@ -351,7 +397,7 @@ export function StudioShell() {
     a.download = `vr-studio-spec-${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    notify("Exported Edit Spec & Beat Sheet JSON.");
+    notify("Project JSON downloaded.");
   };
 
   function applyToShot(fields: Partial<BeatSpec>) {
@@ -360,8 +406,7 @@ export function StudioShell() {
     setBeats(beats.map((c) => (c === shot ? { ...c, ...fields } : c)));
     select(shot.id);
     setSeek({ time: shot.start });
-    setTimeline(true);
-    setActiveTab("create");
+    focusClip(true);
     return true;
   }
   const handleApplyTemplate = (tpl: MotionTemplate) => {
@@ -392,8 +437,7 @@ export function StudioShell() {
       setTracks(tracks.map((t) => (t === row ? { ...t, clips } : t)));
       select(id);
       setSeek({ time: added.start + Math.min(0.4, added.durationSec / 2) });
-      setTimeline(true);
-      setActiveTab("create");
+      focusClip(true);
     }
     notify("Applied " + tpl.name);
   };
@@ -417,251 +461,392 @@ export function StudioShell() {
     notify("Applied the shot rhythm. Enhance the prompt to include lighting and color.");
   }
   const activeSkills = localSkills.filter((skill) => skill.enabled).length;
-  const readyToolsCount = dependencies.filter((d) => d.installed).length;
-
+  const history = useHistory(
+    { ...edit, title, selected, plan: director.plan },
+    (s) => {
+      setTracks(s.tracks);
+      setTitle(s.title);
+      select(s.selected);
+      setAspectRatio(s.aspectRatio);
+      setDurationSec(s.durationSec);
+      setResolution(s.resolution);
+      if (s.plan !== director.plan) director.restore(s.plan);
+      setSeek({ time: Math.min(time, s.durationSec - 1 / 30) });
+    },
+    director.busy,
+  );
+  const shot = director.plan?.shots.find((c) => c.id === selected);
+  const wide = ["projects", "skills", "analyzer", "board"].includes(panel);
+  const name =
+    items.find((i) => i[0] === panel)?.[1] ||
+    (
+      {
+        settings: "Project settings",
+        board: "Storyboard",
+        analyzer: "Reference Analyzer",
+      } as Record<string, string>
+    )[panel];
+  function save() {
+    more(false);
+    handleSaveProject();
+  }
+  function narrate(asset: string, duration: number) {
+    try {
+      const result = addNarration(tracks, asset, duration, time, durationSec, crypto.randomUUID());
+      setTracks(result.tracks);
+      select(result.clip.id);
+      setSeek({ time: result.clip.start });
+      notify(
+        result.moved
+          ? "Voiceover added. Reference mix moved to a separate track."
+          : "Voiceover added to A1.",
+      );
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }
   return (
-    <div className="studio">
-      <header className="mast">
-        <div className="brand">
-          <svg viewBox="0 0 40 40" width="37" height="37" aria-hidden="true">
-            <defs>
-              <linearGradient id="brand" x2="1" y2="1">
-                <stop stopColor="#a5a5ff" />
-                <stop offset="1" stopColor="#7035ff" />
-              </linearGradient>
-            </defs>
-            <path fill="url(#brand)" d="M0 5h9l11 21L31 5h9L23 36h-6z" />
-            <path fill="#d0caff" d="M14 5h12l-6 12z" />
-          </svg>
-          <h1>
-            V&amp;R <span>Studio</span>
-          </h1>
-        </div>
-        <nav className="tabs" inert={director.busy} aria-label="Studio Modes">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
+    <Language.Provider value={{ ar, tr }}>
+      <div
+        className={
+          "workbench" +
+          (panel ? " has-tools" : "") +
+          (inspect ? " inspecting" : "") +
+          (wide ? " expanded" : "")
+        }
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            if (menu) more(false);
+            else if (!director.busy) open("");
+          }
+        }}
+      >
+        <header className="topbar">
+          <div className="identity">
+            <div className="brand" dir="ltr">
+              <svg viewBox="0 0 40 40" width="37" height="37" aria-hidden="true">
+                <defs>
+                  <linearGradient id="brand" x2="1" y2="1">
+                    <stop stopColor="#a5a5ff" />
+                    <stop offset="1" stopColor="#7035ff" />
+                  </linearGradient>
+                </defs>
+                <path fill="url(#brand)" d="M0 5h9l11 21L31 5h9L23 36h-6z" />
+                <path fill="#d0caff" d="M14 5h12l-6 12z" />
+              </svg>
+              <h1>
+                V&amp;R <span>Studio</span>
+              </h1>
+            </div>
+
+            <label className="project-name">
+              <input
+                dir="auto"
+                value={title}
+                placeholder={tr("Untitled")}
+                maxLength={80}
+                aria-label={tr("Project name")}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              <Pencil />
+            </label>
+            <div className="history">
               <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                aria-current={active ? "page" : undefined}
-                aria-label={item.label}
+                aria-label={tr("Undo")}
+                title={tr("Undo")}
+                disabled={director.busy || !history.canUndo}
+                onClick={history.undo}
               >
-                <Icon className="size-[17px]" />
-                <span>{item.label}</span>
+                <Undo2 />
               </button>
-            );
-          })}
-        </nav>
-      </header>
-      <div className="workspace">
-        <aside className="rail" inert={director.busy}>
-          <div>
-            <h2 className="section-name">
-              <SlidersHorizontal /> Project settings
-            </h2>
-            {/* Quick Project Controls */}
-            <div className="settings">
-              <div>
-                <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Aspect Ratio
-                </label>
-                <div className="grid grid-cols-4 gap-1.5 ratios">
-                  {(["9:16", "16:9", "1:1", "4:5"] as AspectRatio[]).map((ar) => (
+              <button
+                aria-label={tr("Redo")}
+                title={tr("Redo")}
+                disabled={director.busy || !history.canRedo}
+                onClick={history.redo}
+              >
+                <Redo2 />
+              </button>
+            </div>
+          </div>
+          <div className="mode-switch" inert={director.busy}>
+            <button aria-pressed={panel === "director"} onClick={openDirector}>
+              <Sparkles />
+              {tr("AI Director")}{" "}
+            </button>
+            <button aria-pressed={panel !== "director"} onClick={() => open("uploads")}>
+              <Film />
+              {tr("Editor")}{" "}
+            </button>
+          </div>
+          <div className="top-actions">
+            <button
+              className="language"
+              aria-label={ar ? "English" : "العربية"}
+              onClick={() => {
+                localStorage.setItem("vr-language", ar ? "en" : "ar");
+                language(!ar);
+              }}
+            >
+              <Languages />
+              {ar ? "English" : "العربية"}
+            </button>
+            <button
+              className="save"
+              disabled={saving || director.busy || uploading}
+              onClick={save}
+              aria-label={tr("Save project")}
+              title={tr("Save project")}
+            >
+              <Save />
+            </button>
+            <div className="overflow-menu">
+              <button aria-label={tr("More")} aria-expanded={menu} onClick={() => more(!menu)}>
+                <Ellipsis />
+              </button>
+              {menu && (
+                <>
+                  <button className="shield" aria-label={tr("Close menu")} onClick={() => more(false)} />
+                  <div className="popup" inert={director.busy}>
+                    <button onClick={() => open("settings")}>
+                      <Settings2 />
+                      {tr("Project settings")}{" "}
+                    </button>
+                    <button onClick={() => open("board")}>
+                      <PanelsTopLeft />
+                      {tr("Storyboard")}{" "}
+                    </button>
+                    <button onClick={() => open("analyzer")}>
+                      <ScanSearch />
+                      {tr("Reference Analyzer")}{" "}
+                    </button>
+                    <button disabled={saving || uploading} onClick={save}>
+                      <Save />
+                      {tr("Save project")}{" "}
+                    </button>
                     <button
-                      key={ar}
-                      type="button"
-                      aria-pressed={aspectRatio === ar}
-                      onClick={() => setAspectRatio(ar)}
-                      className={`rounded-lg border py-1.5 text-[11px] font-medium transition ${
-                        aspectRatio === ar
-                          ? "border-indigo-500 bg-indigo-500/20 text-white"
-                          : "border-white/10 bg-[#151B2E] text-slate-400 hover:text-white"
-                      }`}
+                      onClick={() => {
+                        more(false);
+                        handleExportSpec();
+                      }}
                     >
-                      <span
-                        style={{
-                          aspectRatio: ar.replace(":", "/"),
-                          ...(ar === "16:9" ? { width: 21 } : { height: 19 }),
-                        }}
-                      />
-                      {ar}
+                      <Download />
+                      {tr("Export JSON")}{" "}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+            <ExportPanel edit={edit} disabled={uploading || director.busy} />
+          </div>
+        </header>
+        <nav className="toolrail" aria-label={tr("Studio tools")} inert={director.busy}>
+          {items.map(([id, label, Icon]) => (
+            <button key={id} aria-pressed={id === panel} onClick={() => open(panel === id ? "" : id)}>
+              <Icon />
+              <span>{tr(label)}</span>
+            </button>
+          ))}
+        </nav>
+        <div hidden={!panel} className="drawer @container">
+          <div className="drawer-head">
+            <h2>{tr(name || "")}</h2>
+            <button aria-label={tr("Collapse panel")} disabled={director.busy} onClick={() => open("")}>
+              <PanelLeftClose />
+            </button>
+          </div>
+          <div
+            className="drawer-body"
+            ref={React.useCallback(
+              (node: HTMLDivElement | null) => {
+                if (node) node.scrollTop = 0;
+              },
+              [panel],
+            )}
+          >
+            {panel === "settings" && (
+              <div className="settings">
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {tr("Aspect Ratio")}{" "}
+                  </label>
+                  <div className="grid grid-cols-4 gap-1.5 ratios">
+                    {(["9:16", "16:9", "1:1", "4:5"] as AspectRatio[]).map((ar) => (
+                      <button
+                        key={ar}
+                        type="button"
+                        aria-pressed={aspectRatio === ar}
+                        onClick={() => setAspectRatio(ar)}
+                        className={`rounded-lg border py-1.5 text-[11px] font-medium transition ${
+                          aspectRatio === ar
+                            ? "border-indigo-500 bg-indigo-500/20 text-white"
+                            : "border-white/10 bg-[#151B2E] text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        <span
+                          style={{
+                            aspectRatio: ar.replace(":", "/"),
+                            ...(ar === "16:9" ? { width: 21 } : { height: 19 }),
+                          }}
+                        />
+                        {ar}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-5">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      {tr("Duration")}{" "}
+                    </label>
+                    <select
+                      value={durationSec}
+                      onChange={(e) => changeDuration(Number(e.target.value))}
+                      aria-label={tr("Duration")}
+                      className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                    >
+                      {![4, 8, 15, 30, 45, 60].includes(durationSec) && (
+                        <option value={durationSec}>
+                          {durationSec} {tr("sec")}
+                        </option>
+                      )}
+                      <option value={4}>4 {tr("sec")}</option>
+                      <option value={8}>8 {tr("sec")}</option>
+                      <option value={15}>15 {tr("sec")}</option>
+                      <option value={30}>30 {tr("sec")}</option>
+                      <option value={45}>45 {tr("sec")}</option>
+                      <option value={60}>60 {tr("sec")}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      {tr("Resolution")}{" "}
+                    </label>
+                    <select
+                      value={resolution}
+                      onChange={(e) => setResolution(e.target.value as Resolution)}
+                      aria-label={tr("Resolution")}
+                      className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="720p">720p</option>
+                      <option value="1080p">1080p</option>
+                      <option value="4K">4K</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {tr("Video provider")}{" "}
+                  </label>
+                  <select
+                    value={engine}
+                    onChange={(e) => setEngine(e.target.value as EngineId)}
+                    aria-label={tr("Engine Provider")}
+                    className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option value="remotion-local">{tr("Remotion + FFmpeg")}</option>
+                    <option value="veo-gemini">{tr("Google Veo 3.1 / Gemini")}</option>
+                    <option value="runway-gen4">{tr("Runway Gen-4.5")}</option>
+                    <option value="kling-4">{tr("Kling Video")}</option>
+                    <option value="comfyui-local">{tr("ComfyUI (Local)")}</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#151B2E] px-3 py-2">
+                  <span className="text-xs font-medium text-slate-200">
+                    {tr("Auto-Enhance with Learned Skills")}{" "}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label={tr("Auto-Enhance with Learned Skills")}
+                    aria-checked={autoEnhance}
+                    onClick={() => setAutoEnhance((v) => !v)}
+                    className={`relative inline-flex shrink-0 h-5 w-9 items-center rounded-full transition ${
+                      autoEnhance ? "bg-indigo-600" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                        autoEnhance ? "translate-x-4.5" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            )}
+            {panel === "uploads" && (
+              <>
+                <button className="import-media" onClick={() => tools.current?.choose("V1")}>
+                  <Upload />
+                  {tr("Import media")}
+                  <small>{tr("MP4 · WebM · JPG · PNG · WebP")}</small>
+                </button>
+                <div className="row bin-label">
+                  <h3>{tr("Project media")}</h3>
+                  <button className="text-btn" onClick={() => open("board")}>
+                    <PanelsTopLeft />
+                    {tr("Storyboard")}{" "}
+                  </button>
+                </div>
+                <div className="bin">
+                  {beats.map((c, i) => (
+                    <button
+                      key={c.id}
+                      aria-pressed={selected === c.id}
+                      onClick={() => {
+                        select(c.id);
+                        setSeek({
+                          time: c.start + Math.min(0.5, c.durationSec / 2),
+                        });
+                      }}
+                    >
+                      <div>
+                        {c.asset && /\.(webm|mp4)$/.test(c.asset) ? (
+                          <video
+                            preload="metadata"
+                            muted
+                            src={"/api/media?id=" + c.asset + "#t=" + c.offset}
+                          />
+                        ) : c.graphic === "director-action" ? (
+                          <Film />
+                        ) : c.graphic === "title" ? (
+                          <strong dir="auto">{c.overlayText}</strong>
+                        ) : (
+                          <img
+                            style={{
+                              objectPosition: ["50% 50%", "50% 84%", "50% 26%"][i % 3],
+                            }}
+                            src={c.asset ? "/api/media?id=" + c.asset : seed?.src || "/eclipse.png"}
+                            alt=""
+                          />
+                        )}
+                        <small>{+c.durationSec.toFixed(2)}s</small>
+                      </div>
+                      <span>{tr(c.shotType)}</span>
                     </button>
                   ))}
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-5">
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Duration
-                  </label>
-                  <select
-                    value={durationSec}
-                    onChange={(e) => changeDuration(Number(e.target.value))}
-                    aria-label="Duration"
-                    className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
-                  >
-                    {![4, 8, 15, 30, 45, 60].includes(durationSec) && (
-                      <option value={durationSec}>{durationSec} sec</option>
-                    )}
-                    <option value={4}>4 sec</option>
-                    <option value={8}>8 sec</option>
-                    <option value={15}>15 sec</option>
-                    <option value={30}>30 sec</option>
-                    <option value={45}>45 sec</option>
-                    <option value={60}>60 sec</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Resolution
-                  </label>
-                  <select
-                    value={resolution}
-                    onChange={(e) => setResolution(e.target.value as Resolution)}
-                    aria-label="Resolution"
-                    className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
-                  >
-                    <option value="720p">720p</option>
-                    <option value="1080p">1080p</option>
-                    <option value="4K">4K</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Video provider
-                </label>
-                <select
-                  value={engine}
-                  onChange={(e) => setEngine(e.target.value as EngineId)}
-                  aria-label="Engine Provider"
-                  className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
-                >
-                  <option value="remotion-local">Remotion + FFmpeg</option>
-                  <option value="veo-gemini">Google Veo 3.1 / Gemini</option>
-                  <option value="runway-gen4">Runway Gen-4.5</option>
-                  <option value="kling-4">Kling Video</option>
-                  <option value="comfyui-local">ComfyUI (Local)</option>
-                </select>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#151B2E] px-3 py-2">
-                <span className="text-xs font-medium text-slate-200">
-                  Auto-Enhance with Learned Skills
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-label="Auto-Enhance with Learned Skills"
-                  aria-checked={autoEnhance}
-                  onClick={() => setAutoEnhance((v) => !v)}
-                  className={`relative inline-flex shrink-0 h-5 w-9 items-center rounded-full transition ${
-                    autoEnhance ? "bg-indigo-600" : "bg-slate-700"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
-                      autoEnhance ? "translate-x-4.5" : "translate-x-1"
-                    }`}
-                  />
+                <button className="link-row" onClick={() => open("analyzer")}>
+                  <ScanSearch />
+                  {tr("Analyze reference")} <ChevronRight />
                 </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="rail-bottom">
-            <button className="summary" onClick={() => setActiveTab("skills")}>
-              <Layers3 />
-              <span>
-                Skill maturity<small>{activeSkills} local skills active</small>
-              </span>
-              <b>Lv. {knowledge?.level ?? 1}</b>
-            </button>
-            <button
-              className="summary"
-              onClick={() => {
-                setActiveTab("skills");
-                requestAnimationFrame(() =>
-                  document.getElementById("setup")?.scrollIntoView({ block: "start" }),
-                );
-              }}
-            >
-              <Activity />
-              <span>
-                System Health
-                <small>
-                  {healthStatus || `${readyToolsCount}/${dependencies.length} tools detected`}
-                </small>
-              </span>
-              <ChevronRight />
-            </button>
-          </div>
-        </aside>
-        <main className="@container">
-          {activeTab === "create" && (
-            <div className="project-title">
-              <label>
-                <input
-                  aria-label="Project name"
-                  maxLength={80}
-                  value={title}
-                  placeholder="Untitled Studio Cut"
-                  style={{ width: Math.max(5, title.length || 18) + "ch" }}
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-                <Pencil />
-              </label>
-              <button
-                className="sub-action"
-                onClick={handleSaveProject}
-                disabled={saving || uploading || director.busy}
-              >
-                <Save />
-                {saving ? "Saving…" : "Save to Queue"}
-              </button>
-            </div>
-          )}
-          {activeTab === "create" && (
-            <>
-              <div className="view-mode" inert={director.busy}>
-                <button aria-pressed={view === "director"} onClick={openDirector}>
-                  <Clapperboard />
-                  Director
+                <button className="link-row" onClick={() => open("settings")}>
+                  <Settings2 />
+                  {tr("Project settings")} <ChevronRight />
                 </button>
-                <button aria-pressed={view === "board"} onClick={() => setTimeline(false)}>
-                  <PanelsTopLeft />
-                  Storyboard
-                </button>
-                <button
-                  aria-pressed={timeline}
-                  onClick={() => {
-                    if (!tracks.some((t) => t.clips.some((c) => c.id === selected)))
-                      select(beats[0]?.id || "");
-                    setTimeline(true);
-                  }}
-                >
-                  <ChartGantt />
-                  Timeline
-                </button>
-                <span>
-                  {uploading
-                    ? "Saving seed…"
-                    : timeline
-                      ? tracks.length + " tracks · 30 fps"
-                      : beats.length + " shots"}
-                </span>
-              </div>
-              {view === "director" ? (
+              </>
+            )}
+            {panel === "director" && (
+              <>
+                {" "}
                 <Director
                   d={director}
                   cameras={cameras}
                   packs={knowledge?.external ?? []}
-                  goal={ideaPrompt}
+                  goal={ideaPrompt === demoIdea && !director.plan ? "" : ideaPrompt}
                   onGoal={setGoal}
                   seed={seed}
                   reference={referenceName}
@@ -673,189 +858,249 @@ export function StudioShell() {
                     const c = beats.find((c) => c.id === shot.id);
                     if (c) {
                       select(c.id);
-                      setSeek({ time: c.start + Math.min(0.5, c.durationSec / 2) });
+                      setSeek({
+                        time: c.start + Math.min(0.5, c.durationSec / 2),
+                      });
                     }
                   }}
-                  timeline={() => setTimeline(true)}
+                  timeline={() => open("")}
                 />
-              ) : timeline ? (
-                <Timeline
-                  tracks={tracks}
-                  update={setTracks}
-                  time={time}
-                  duration={durationSec}
-                  select={select}
-                  selected={selected}
-                  cameras={cameras}
-                  notify={notify}
-                  seed={seed?.src}
-                  seek={(time) => setSeek({ time })}
-                  scrub={scrub}
-                />
-              ) : (
-                <CreateStudioTab
-                  launch={
-                    <Launch
-                      d={director}
-                      ready={
-                        !!(
-                          seed?.asset &&
-                          (reference || videoFile || director.plan) &&
-                          ideaPrompt.trim() &&
-                          !uploading &&
-                          !loading &&
-                          !lab.busy
-                        )
-                      }
-                      open={openDirector}
-                    />
-                  }
-                  locked={main.locked}
-                  playhead={time}
-                  stylePack={activeStyle}
-                  removeStyle={() => setStyleId(undefined)}
-                  videoFile={videoFile}
-                  openAnalyzer={() => setActiveTab("analyzer")}
-                  cameraPinned={cameraPinned}
-                  onCameraPin={setCameraPinned}
-                  onPromptEdit={(value) => setPromptBeforeEdit((prev) => prev ?? value)}
-                  resetEdits={() => setPromptBeforeEdit(undefined)}
-                  aspectRatio={aspectRatio}
-                  durationSec={durationSec}
-                  autoEnhance={autoEnhance}
-                  ideaPrompt={ideaPrompt}
-                  setIdeaPrompt={setGoal}
-                  selectedCameraId={selectedCameraId}
-                  setSelectedCameraId={setSelectedCameraId}
-                  beats={beats}
-                  setBeats={setBeats}
-                  reference={reference}
-                  loading={loading}
-                  seed={seed}
-                  savedMedia={savedMedia}
-                  loadReference={attachVideo}
-                  loadSeed={attachProduct}
-                  seekBeat={(time) => {
-                    setSeek({ time });
-                    select(beats.find((c) => c.start === time)?.id || "");
-                  }}
-                  cameraDictionary={cameras}
-                  onNotify={notify}
-                />
-              )}
-            </>
-          )}
-
-          {activeTab === "analyzer" && (
-            <div className="space-y-5">
-              <Analyzer
-                lab={lab}
-                file={videoFile}
-                media={reference}
+                <button className="link-row" disabled={director.busy} onClick={() => open("settings")}>
+                  <Settings2 />
+                  {tr("Video provider")} <ChevronRight />
+                </button>
+                <button disabled={director.busy} className="link-row" onClick={() => open("analyzer")}>
+                  <ScanSearch />
+                  {tr("Analyze reference")} <ChevronRight />
+                </button>
+              </>
+            )}
+            {panel === "text" && (
+              <div className="stack">
+                <button className="action" onClick={() => tools.current?.quick("V3")}>
+                  <Plus />
+                  {tr("Add Text")}{" "}
+                </button>
+                {(knowledge?.motion ?? MOTION_TEMPLATES)
+                  .filter((t) => /slam|caption|lower/.test(t.id))
+                  .map((t) => (
+                    <button
+                      key={t.id}
+                      className={"preset " + t.id}
+                      onClick={() => handleApplyTemplate(t)}
+                    >
+                      {tr(t.name)}
+                      <Plus />
+                    </button>
+                  ))}
+              </div>
+            )}
+            {panel === "effects" && (
+              <div className="stack">
+                <button className="preset flare" onClick={() => tools.current?.quick("V2")}>
+                  {tr("Light leak")} <Plus />
+                </button>
+                {cameras.map((cam) => (
+                  <button key={cam.id} className="link-row" onClick={() => handleApplyCamera(cam)}>
+                    <Film />
+                    {tr(cam.name)}
+                    <Plus />
+                  </button>
+                ))}
+              </div>
+            )}
+            <div hidden={panel !== "audio"}>
+              <Voiceover
+                product={director.plan?.brand || director.inferred.brand || title}
+                insert={narrate}
+              />
+              <button className="link-row" onClick={() => tools.current?.choose("A1")}>
+                <Upload />
+                {tr("Import voiceover")}{" "}
+              </button>
+              <button className="link-row" onClick={() => tools.current?.choose("A2")}>
+                <Music2 />
+                {tr("Import music")}{" "}
+              </button>
+              <button className="link-row" onClick={() => tools.current?.quick("A3")}>
+                <Plus />
+                {tr("Add sound effect")}{" "}
+              </button>
+            </div>
+            {panel === "board" && (
+              <CreateStudioTab
+                launch={
+                  <Launch
+                    d={director}
+                    ready={
+                      !!(
+                        seed?.asset &&
+                        (reference || videoFile || director.plan) &&
+                        ideaPrompt.trim() &&
+                        !uploading &&
+                        !loading &&
+                        !lab.busy
+                      )
+                    }
+                    open={openDirector}
+                  />
+                }
+                locked={main.locked}
+                playhead={time}
+                stylePack={activeStyle}
+                removeStyle={() => setStyleId(undefined)}
+                videoFile={videoFile}
+                openAnalyzer={() => setActiveTab("analyzer")}
+                cameraPinned={cameraPinned}
+                onCameraPin={setCameraPinned}
+                onPromptEdit={(value) => setPromptBeforeEdit((prev) => prev ?? value)}
+                resetEdits={() => setPromptBeforeEdit(undefined)}
+                aspectRatio={aspectRatio}
+                durationSec={durationSec}
+                autoEnhance={autoEnhance}
+                ideaPrompt={ideaPrompt}
+                setIdeaPrompt={setGoal}
+                selectedCameraId={selectedCameraId}
+                setSelectedCameraId={setSelectedCameraId}
+                beats={beats}
+                setBeats={setBeats}
+                reference={reference}
                 loading={loading}
-                onChoose={attachVideo}
-                onApply={applyStyle}
-                onViewLab={() => setActiveTab("skills")}
+                seed={seed}
+                savedMedia={savedMedia}
+                loadReference={attachVideo}
+                loadSeed={attachProduct}
+                seekBeat={(time) => {
+                  setSeek({ time });
+                  select(beats.find((c) => c.start === time)?.id || "");
+                }}
+                cameraDictionary={cameras}
                 onNotify={notify}
               />
-              {reference && !lab.report && (
-                <button
-                  className="sub-action"
-                  onClick={() => {
-                    setAspectRatio(reference.aspectRatio);
-                    changeDuration(Math.max(4, Math.min(60, Math.round(reference.durationSec))));
-                    setActiveTab("create");
-                  }}
-                >
-                  Apply canvas and {Math.max(4, Math.min(60, Math.round(reference.durationSec)))}s
-                  duration
-                </button>
-              )}
-              {!videoFile && !reference && (
-                <details className="card">
-                  <summary className="cursor-pointer text-sm">View sample analysis</summary>
-                  <ReferenceAnalyzerTab
-                    analysis={INITIAL_REFERENCE_ANALYSES[0]}
-                    onNotify={notify}
-                    onApplyToCreate={(ref) => {
-                      setAspectRatio(ref.aspectRatio);
-                      changeDuration(ref.durationSec);
+            )}
+            {panel === "skills" && (
+              <div className="row maturity">
+                <Layers3 />
+                {tr("Skill maturity ·")} {activeSkills} {tr("active skills")}
+                <b>
+                  {tr("Level")} {knowledge?.level ?? 1}
+                </b>
+              </div>
+            )}
+            {panel === "analyzer" && (
+              <div className="space-y-5">
+                <Analyzer
+                  lab={lab}
+                  file={videoFile}
+                  media={reference}
+                  loading={loading}
+                  onChoose={attachVideo}
+                  onApply={applyStyle}
+                  onViewLab={() => setActiveTab("skills")}
+                  onNotify={notify}
+                />
+                {reference && !lab.report && (
+                  <button
+                    className="sub-action"
+                    onClick={() => {
+                      setAspectRatio(reference.aspectRatio);
+                      changeDuration(Math.max(4, Math.min(60, Math.round(reference.durationSec))));
                       setActiveTab("create");
                     }}
-                  />
-                </details>
-              )}
-            </div>
-          )}
+                  >
+                    {tr("Apply canvas and")}{" "}
+                    {Math.max(4, Math.min(60, Math.round(reference.durationSec)))}
+                    {tr("s duration")}{" "}
+                  </button>
+                )}
+                {!videoFile && !reference && (
+                  <details className="card">
+                    <summary className="cursor-pointer text-sm">{tr("View sample analysis")} </summary>
+                    <ReferenceAnalyzerTab
+                      analysis={INITIAL_REFERENCE_ANALYSES[0]}
+                      onNotify={notify}
+                      onApplyToCreate={(ref) => {
+                        setAspectRatio(ref.aspectRatio);
+                        changeDuration(ref.durationSec);
+                        setActiveTab("create");
+                      }}
+                    />
+                  </details>
+                )}
+              </div>
+            )}
 
-          {activeTab === "skills" && (
-            <SkillsEvolutionLabTab
-              knowledge={knowledge}
-              applyStyle={applyStyle}
-              openAnalyzer={() => setActiveTab("analyzer")}
-              localSkills={localSkills}
-              platform={platform}
-              healthStatus={healthStatus}
-              skillStatus={skillStatus}
-              rescanSkills={fetchSkills}
-              toggling={toggling}
-              onToggleSkill={handleToggleSkill}
-              dependencies={dependencies}
-              onRefreshHealth={() => {
-                fetchHealth();
-                notify("Re-scanning local system tools...");
-              }}
-              skillPacks={INITIAL_SKILL_PACKS}
-              refreshPacks={lab.refresh}
-              usePack={(id) => {
-                director.packInput(id);
-                openDirector();
-              }}
-              onNotify={notify}
-            />
-          )}
+            {panel === "skills" && (
+              <SkillsEvolutionLabTab
+                knowledge={knowledge}
+                applyStyle={applyStyle}
+                openAnalyzer={() => setActiveTab("analyzer")}
+                localSkills={localSkills}
+                platform={platform}
+                healthStatus={healthStatus}
+                skillStatus={skillStatus}
+                rescanSkills={fetchSkills}
+                toggling={toggling}
+                onToggleSkill={handleToggleSkill}
+                dependencies={dependencies}
+                onRefreshHealth={() => {
+                  fetchHealth();
+                  notify("Re-scanning local system tools...");
+                }}
+                skillPacks={INITIAL_SKILL_PACKS}
+                refreshPacks={lab.refresh}
+                usePack={(id) => {
+                  director.packInput(id);
+                  openDirector();
+                }}
+                onNotify={notify}
+              />
+            )}
 
-          {activeTab === "templates" && (
-            <TemplateLibraryHubTab
-              templates={knowledge?.motion ?? MOTION_TEMPLATES}
-              cameraDictionary={cameras}
-              onApplyTemplate={handleApplyTemplate}
-              onApplyCamera={handleApplyCamera}
-            />
-          )}
+            {panel === "templates" && (
+              <TemplateLibraryHubTab
+                templates={knowledge?.motion ?? MOTION_TEMPLATES}
+                cameraDictionary={cameras}
+                onApplyTemplate={handleApplyTemplate}
+                onApplyCamera={handleApplyCamera}
+              />
+            )}
 
-          {activeTab === "projects" && (
-            <ProjectsQueueTab
-              projects={projects}
-              onLoadProject={(proj) => {
-                director.restore(proj.director);
-                setView(proj.director ? "director" : "board");
-                setTitle(proj.title);
-                setStyleId(proj.styleId);
-                setCameraPinned(Boolean(proj.cameraId));
-                setPromptBeforeEdit(undefined);
-                setSelectedCameraId(proj.cameraId || CAMERA_DICTIONARY[0].id);
-                setAutoEnhance(proj.autoEnhance ?? true);
-                setSeek({ time: 0 });
-                if ((videoFile?.name ?? reference?.filename) !== proj.referenceName) loadReference(null);
-                restoreSeed(proj.seedAsset, proj.seedName);
-                setSavedMedia({ reference: proj.referenceName, seed: proj.seedName });
-                setAspectRatio(proj.aspectRatio);
-                setDurationSec(proj.durationSec);
-                setResolution(proj.resolution);
-                setEngine(proj.engine);
-                setIdeaPrompt(proj.prompt);
-                setTracks(proj.tracks ?? initialTracks(proj.beats));
-                select(proj.beats[0]?.id || "");
-                setActiveTab("create");
-                notify(`Loaded "${proj.title}" into Create Studio.`);
-              }}
-              onRateProject={handleRateProject}
-            />
-          )}
-        </main>
-
-        {/* RIGHT PANEL */}
+            {panel === "projects" && (
+              <ProjectsQueueTab
+                projects={projects}
+                onLoadProject={(proj) => {
+                  director.restore(proj.director);
+                  history.clear();
+                  setTitle(proj.title);
+                  setStyleId(proj.styleId);
+                  setCameraPinned(Boolean(proj.cameraId));
+                  setPromptBeforeEdit(undefined);
+                  setSelectedCameraId(proj.cameraId || CAMERA_DICTIONARY[0].id);
+                  setAutoEnhance(proj.autoEnhance ?? true);
+                  setSeek({ time: 0 });
+                  if ((videoFile?.name ?? reference?.filename) !== proj.referenceName)
+                    loadReference(null);
+                  restoreSeed(proj.seedAsset, proj.seedName);
+                  setSavedMedia({
+                    reference: proj.referenceName,
+                    seed: proj.seedName,
+                  });
+                  setAspectRatio(proj.aspectRatio);
+                  setDurationSec(proj.durationSec);
+                  setResolution(proj.resolution);
+                  setEngine(proj.engine);
+                  setIdeaPrompt(proj.prompt);
+                  setTracks(proj.tracks ?? initialTracks(proj.beats));
+                  select(proj.beats[0]?.id || "");
+                  setActiveTab("create");
+                  notify("Project loaded.");
+                }}
+                onRateProject={handleRateProject}
+              />
+            )}
+          </div>
+        </div>
         <MasterPreviewPanel
           scrub={scrub}
           edit={edit}
@@ -872,19 +1117,42 @@ export function StudioShell() {
           onCompareEmpty={(file) => {
             if (!director.busy) attachVideo(file);
           }}
-          onExportSpec={handleExportSpec}
+          settings={() => open("settings")}
         />
+        <Timeline
+          tools={tools}
+          inspect={focusClip}
+          busy={director.busy}
+          regenerate={
+            shot
+              ? () => {
+                  openDirector();
+                  director.run("one", shot.id);
+                }
+              : undefined
+          }
+          tracks={tracks}
+          update={setTracks}
+          time={time}
+          duration={durationSec}
+          select={select}
+          selected={selected}
+          cameras={cameras}
+          notify={notify}
+          seed={seed?.src}
+          seek={(time) => setSeek({ time })}
+          scrub={scrub}
+        />
+        {/* Toast Notification */}
+        {toast && (
+          <div
+            role="status"
+            className="fixed bottom-4 right-4 max-w-[90vw] break-words z-50 rounded-xl border border-indigo-500/40 bg-[#151B2E] px-4 py-2.5 text-xs font-medium text-white shadow-xl shadow-black/50"
+          >
+            {tr(toast)}
+          </div>
+        )}
       </div>
-
-      {/* Toast Notification */}
-      {toast && (
-        <div
-          role="status"
-          className="fixed bottom-4 right-4 max-w-[90vw] break-words z-50 rounded-xl border border-indigo-500/40 bg-[#151B2E] px-4 py-2.5 text-xs font-medium text-white shadow-xl shadow-black/50"
-        >
-          {toast}
-        </div>
-      )}
-    </div>
+    </Language.Provider>
   );
 }

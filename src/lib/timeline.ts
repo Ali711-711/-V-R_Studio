@@ -38,13 +38,23 @@ function stamp(s: number) {
 export function ordered(clips: Clip[]): Clip[] {
   return [...clips]
     .sort((a, b) => a.start - b.start)
-    .map((c, i) => ({ ...c, beatNumber: i + 1, timecode: stamp(c.start) + " – " + stamp(end(c)) }));
+    .map((c, i) => ({
+      ...c,
+      beatNumber: i + 1,
+      timecode: stamp(c.start) + " – " + stamp(end(c)),
+    }));
 }
 export function shots(beats: BeatSpec[], pack = false) {
   let cursor = 0;
   return ordered(
     beats.map((b) => {
-      const clip = { volume: 1, offset: 0, graphic: "plain", start: cursor, ...b };
+      const clip = {
+        volume: 1,
+        offset: 0,
+        graphic: "plain",
+        start: cursor,
+        ...b,
+      };
       if (pack || clip.start === undefined) clip.start = cursor;
       cursor = end(clip);
       return clip;
@@ -96,7 +106,14 @@ export function initialTracks(beats: BeatSpec[], demo = false) {
     track(
       "V2",
       "B-roll",
-      demo ? ordered([newClip("flare", 6.6, 1.4, { shotType: "Light leak", graphic: "glow" })]) : [],
+      demo
+        ? ordered([
+            newClip("flare", 6.6, 1.4, {
+              shotType: "Light leak",
+              graphic: "glow",
+            }),
+          ])
+        : [],
     ),
     track("V1", "Main shots", shots(beats)),
     track("A1", "Voiceover"),
@@ -105,7 +122,11 @@ export function initialTracks(beats: BeatSpec[], demo = false) {
       "Music",
       demo
         ? ordered([
-            newClip("theme", 0, 15, { shotType: "Orbital pulse", asset: "pulse.wav", volume: 0.48 }),
+            newClip("theme", 0, 15, {
+              shotType: "Orbital pulse",
+              asset: "pulse.wav",
+              volume: 0.48,
+            }),
           ])
         : [],
     ),
@@ -113,7 +134,13 @@ export function initialTracks(beats: BeatSpec[], demo = false) {
       "A3",
       "SFX",
       demo
-        ? ordered([newClip("hit", 2.5, 1.5, { shotType: "Impact", asset: "impact.wav", volume: 0.7 })])
+        ? ordered([
+            newClip("hit", 2.5, 1.5, {
+              shotType: "Impact",
+              asset: "impact.wav",
+              volume: 0.7,
+            }),
+          ])
         : [],
     ),
   ];
@@ -142,7 +169,8 @@ export function trim(
     ...c,
     start,
     durationSec: mode === "move" ? c.durationSec : tick(stop - start),
-    offset: mode === "left" ? Math.max(0, tick(c.offset + start - c.start)) : c.offset,
+    offset:
+      mode === "left" ? Math.max(0, tick(c.offset + (start - c.start) * (c.speed ?? 1))) : c.offset,
   };
   return ordered(list.map((item) => (item === c ? next : item)));
 }
@@ -159,7 +187,7 @@ export function split(list: Clip[], i: number, t: number, id: string) {
       id,
       start: at,
       durationSec: tick(end(c) - at),
-      offset: tick(c.offset + left),
+      offset: tick(c.offset + left * (c.speed ?? 1)),
       transition: "Cut",
     },
   ]);
@@ -190,7 +218,11 @@ export function insert(list: Clip[], clip: Clip, duration: number, after?: strin
     const start = clip.start < hi ? Math.max(lo, clip.start) : lo;
     return ordered([
       ...list,
-      { ...clip, start, durationSec: Math.min(clip.durationSec, tick(hi - start)) },
+      {
+        ...clip,
+        start,
+        durationSec: Math.min(clip.durationSec, tick(hi - start)),
+      },
     ]);
   }
   const c = list.find((c) => (after ? c.id === after : c.start <= clip.start && end(c) > clip.start));
@@ -219,7 +251,11 @@ export function resize(tracks: Track[], old: number, duration: number) {
             latest + 1,
             Math.max(start + 1, Math.round((end(c) * frames(duration)) / old)),
           );
-          return { ...c, start: tick(start / fps), durationSec: tick((cursor - start) / fps) };
+          return {
+            ...c,
+            start: tick(start / fps),
+            durationSec: tick((cursor - start) / fps),
+          };
         }),
       ),
     };
@@ -268,6 +304,15 @@ export function validEdit(e: Edit) {
             (n) => Number.isFinite(n) && tick(n) === n && n >= 0,
           ) &&
           c.offset <= 86400 &&
+          (c.font === undefined || ["Cairo", "Tajawal", "Arial"].includes(c.font)) &&
+          (c.textColor === undefined ||
+            (typeof c.textColor === "string" && /^#[a-f0-9]{6}$/i.test(c.textColor))) &&
+          [c.textX, c.textY].every(
+            (v) => v === undefined || (Number.isFinite(v) && v >= 0 && v <= 100),
+          ) &&
+          (c.speed === undefined || (Number.isFinite(c.speed) && c.speed >= 0.5 && c.speed <= 2)) &&
+          (c.textSize === undefined ||
+            (Number.isFinite(c.textSize) && c.textSize >= 1 && c.textSize <= 25)) &&
           c.start >= (i ? end(t.clips[i - 1]) : 0) &&
           c.durationSec > 0 &&
           end(c) <= e.durationSec &&
@@ -288,4 +333,19 @@ export function validEdit(e: Edit) {
             : assetKey(c.asset) && video(t.id) === /\.(png|jpg|webp|mp4|webm)$/.test(c.asset)),
       ),
   );
+}
+
+export function textPosition(c: Clip) {
+  return (
+    c.textY ??
+    (["tpl-glass-lower-third", "tpl-caption-karaoke"].includes(c.graphic)
+      ? 75
+      : ["title", "tpl-parallax-ui-card", "tpl-kinetic-slam"].includes(c.graphic)
+        ? 42
+        : 13)
+  );
+}
+export function textDirection(text: string) {
+  const first = text.match(/\p{Letter}/u)?.[0] ?? "";
+  return /[\u0590-\u08ff\ufb1d-\ufeff]/.test(first) ? "rtl" : "ltr";
 }

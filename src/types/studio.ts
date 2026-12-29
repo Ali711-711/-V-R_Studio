@@ -219,6 +219,12 @@ export interface Knowledge {
 }
 
 export interface Clip extends BeatSpec {
+  font?: "Cairo" | "Tajawal" | "Arial";
+  textSize?: number;
+  textY?: number;
+  textX?: number;
+  textColor?: string;
+  speed?: number;
   accent?: string;
   variant?: number;
   start: number;

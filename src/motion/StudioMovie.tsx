@@ -12,7 +12,8 @@ import {
   getRemotionEnvironment,
 } from "remotion";
 import type { Edit, Clip } from "../types/studio";
-import { frames, video } from "../lib/timeline";
+import { Fonts } from "./Fonts";
+import { frames, video, textDirection, textPosition } from "../lib/timeline";
 
 const clamp = (n: number) => Math.max(0, Math.min(n, 1));
 function camera(name: string, p: number, f: number) {
@@ -54,6 +55,7 @@ function Visual({ c, main, seed, muted }: { c: Clip; main: boolean; seed?: strin
   const tilt = c.graphic === "tpl-parallax-ui-card";
   const lower = c.graphic === "tpl-glass-lower-third";
   const karaoke = c.graphic === "tpl-caption-karaoke";
+  const arabic = /[\u0600-\u08ff]/.test(c.overlayText);
   const words = c.overlayText.trim().split(/\s+/);
   const size = Math.min(unit * 0.078, (width * 1.25) / Math.max(1, c.overlayText.length));
   const style: React.CSSProperties = {
@@ -117,6 +119,7 @@ function Visual({ c, main, seed, muted }: { c: Clip; main: boolean; seed?: strin
           {isVideo ? (
             <OffthreadVideo
               src={source(c.asset)}
+              playbackRate={c.speed ?? 1}
               trimBefore={frames(c.offset)}
               muted={volume === 0}
               volume={volume}
@@ -147,37 +150,42 @@ function Visual({ c, main, seed, muted }: { c: Clip; main: boolean; seed?: strin
         />
       )}
       {title && (
-        <AbsoluteFill style={{ background: "radial-gradient(ellipse at bottom,#463578,#101123 68%)" }} />
+        <AbsoluteFill
+          style={{
+            background: "radial-gradient(ellipse at bottom,#463578,#101123 68%)",
+          }}
+        />
       )}
       {c.overlayText && (
         <AbsoluteFill
-          style={{ transform: layer ? move : undefined, justifyContent: "center", alignItems: "center" }}
+          style={{
+            transform: layer ? move : undefined,
+            justifyContent: "center",
+            alignItems: "center",
+          }}
         >
           <div
+            dir={textDirection(c.overlayText)}
             style={{
               position: "absolute",
-              top:
-                lower || karaoke
-                  ? "75%"
-                  : title || tilt || c.graphic === "tpl-kinetic-slam"
-                    ? "42%"
-                    : "13%",
+              top: textPosition(c) + "%",
+              left: (c.textX ?? 50) - 44 + "%",
               width: "88%",
               boxSizing: "border-box",
-              fontFamily: "Arial, sans-serif",
+              fontFamily: (c.font ?? (arabic ? "Cairo" : "Arial")) + ", Cairo, sans-serif",
               fontWeight: 700,
-              lineHeight: 1.2,
+              lineHeight: arabic ? 1.5 : 1.2,
               textTransform: "uppercase",
               overflowWrap: "anywhere",
-              fontSize: lower || karaoke ? unit * 0.046 : size,
-              letterSpacing: lower || karaoke ? ".04em" : ".11em",
-              textAlign: lower ? "left" : "center",
+              fontSize: c.textSize ? (unit * c.textSize) / 100 : lower || karaoke ? unit * 0.046 : size,
+              letterSpacing: arabic ? "normal" : lower || karaoke ? ".04em" : ".11em",
+              textAlign: lower ? "start" : "center",
               textShadow: "0 3px 18px #050519",
-              color: "white",
+              color: c.textColor ?? "white",
               ...(lower
                 ? {
                     background: "#101327de",
-                    borderLeft: unit * 0.009 + "px solid #a98aff",
+                    borderInlineStart: unit * 0.009 + "px solid #a98aff",
                     padding: "4%",
                     backdropFilter: "blur(12px)",
                     clipPath: "inset(0 " + (100 - 100 * enter) + "% 0 0)",
@@ -224,7 +232,8 @@ function Visual({ c, main, seed, muted }: { c: Clip; main: boolean; seed?: strin
 }
 export function StudioMovie({ edit }: { edit: Edit }) {
   return (
-    <AbsoluteFill style={{ backgroundColor: "#080b15" }}>
+    <AbsoluteFill style={{ backgroundColor: "#080b15", direction: "ltr" }}>
+      <Fonts />
       {[...edit.tracks]
         .reverse()
         .filter((t) => !t.hidden)
@@ -242,6 +251,7 @@ export function StudioMovie({ edit }: { edit: Edit }) {
                 <Html5Audio
                   src={source(c.asset)}
                   volume={c.volume}
+                  playbackRate={c.speed ?? 1}
                   trimBefore={frames(c.offset)}
                   loop={c.asset === "pulse.wav"}
                 />
