@@ -1,3 +1,4 @@
+import { DirectorPlate } from "./DirectorPlate";
 import React from "react";
 import {
   AbsoluteFill,
@@ -49,6 +50,7 @@ function Visual({ c, main, seed, muted }: { c: Clip; main: boolean; seed?: strin
   const unit = Math.min(width, height);
   const enter = 1 - Math.pow(1 - clamp(frame / Math.min(12, frames(c.durationSec) * 0.6)), 3);
   const move = camera(c.cameraMove, p, frame);
+  const plate = c.graphic === "director-action" || c.graphic === "director-hero";
   const tilt = c.graphic === "tpl-parallax-ui-card";
   const lower = c.graphic === "tpl-glass-lower-third";
   const karaoke = c.graphic === "tpl-caption-karaoke";
@@ -80,7 +82,15 @@ function Visual({ c, main, seed, muted }: { c: Clip; main: boolean; seed?: strin
         filter: morph || animate ? "blur(" + (1 - enter) * unit * 0.018 + "px)" : undefined,
       }}
     >
-      {(main || c.asset || tilt) && (
+      {plate && (
+        <DirectorPlate
+          clip={c}
+          p={p}
+          move={move}
+          image={c.graphic === "director-hero" ? source(c.asset || seed) : undefined}
+        />
+      )}
+      {!plate && (main || c.asset || tilt) && (
         <AbsoluteFill
           style={
             tilt

@@ -32,6 +32,7 @@ import { end } from "@/lib/timeline";
 import { fitBeats, clock } from "@/lib/timing";
 
 interface CreateStudioTabProps {
+  launch: React.ReactNode;
   stylePack?: StylePack;
   removeStyle: () => void;
   videoFile: File | null;
@@ -71,6 +72,7 @@ const SURPRISE_IDEAS = [
 ];
 
 export function CreateStudioTab({
+  launch,
   stylePack,
   removeStyle,
   videoFile,
@@ -317,7 +319,7 @@ export function CreateStudioTab({
           <div className="row">
             <h3>
               <ImageIcon />
-              Seed frame
+              Product / seed frame
             </h3>
             <button
               className="text-btn"
@@ -446,6 +448,7 @@ export function CreateStudioTab({
           </p>
         )}
       </section>
+      {launch}
       <section className="card board">
         <div className="row">
           <h3>
@@ -472,7 +475,11 @@ export function CreateStudioTab({
                 onClick={() => seekBeat(start)}
               >
                 <span className="thumb">
-                  {beat.asset && /\.(mp4|webm)$/.test(beat.asset) ? (
+                  {beat.graphic === "director-action" ? (
+                    <span className="grid h-full place-items-center bg-indigo-950">
+                      <Film size={16} />
+                    </span>
+                  ) : beat.asset && /\.(mp4|webm)$/.test(beat.asset) ? (
                     <video muted preload="metadata" src={"/api/media?id=" + beat.asset} />
                   ) : (
                     <img

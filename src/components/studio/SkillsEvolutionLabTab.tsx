@@ -30,7 +30,8 @@ interface SkillsEvolutionLabTabProps {
   dependencies: SystemDependency[];
   onRefreshHealth: () => void;
   skillPacks: SkillPack[];
-  onImportExternalSkill: (name: string, urlOrSnippet: string) => void;
+  refreshPacks: () => Promise<void>;
+  usePack: (id: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -48,7 +49,8 @@ export function SkillsEvolutionLabTab({
   dependencies,
   onRefreshHealth,
   skillPacks,
-  onImportExternalSkill,
+  refreshPacks,
+  usePack,
   onNotify,
 }: SkillsEvolutionLabTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -77,15 +79,31 @@ export function SkillsEvolutionLabTab({
     }
   };
 
-  const handleImportSubmit = (e: React.FormEvent) => {
+  const [reading, setReading] = useState(false);
+  const [issue, setIssue] = useState("");
+  const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!importName.trim() || !importSource.trim()) return;
-    onImportExternalSkill(importName.trim(), importSource.trim());
-    setImportName("");
-    setImportSource("");
-    setShowImporter(false);
+    setReading(true);
+    setIssue("");
+    try {
+      const res = await fetch("/api/skills/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: importName, source: importSource }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw Error(data.error);
+      await refreshPacks();
+      setImportName("");
+      setImportSource("");
+      setShowImporter(false);
+      onNotify("Saved " + data.pack.name + " to the local knowledge store.");
+    } catch (e) {
+      setIssue(e instanceof Error ? e.message : "Unable to read source.");
+    } finally {
+      setReading(false);
+    }
   };
-
   return (
     <div className="space-y-6">
       {/* Maturity Banner */}
@@ -99,8 +117,9 @@ export function SkillsEvolutionLabTab({
           </div>
           <h2 className="mt-1 text-lg font-bold text-white">Skills & Evolution Lab</h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            {enabledCount} of {localSkills.length} local skills active • {skillPacks.length} starter and
-            session packs • {readyDeps}/{dependencies.length} system tools ready
+            {enabledCount} of {localSkills.length} local skills active •{" "}
+            {knowledge?.external?.length ?? 0} imported packs • {readyDeps}/{dependencies.length} system
+            tools ready
           </p>
         </div>
 
@@ -110,10 +129,83 @@ export function SkillsEvolutionLabTab({
           className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
         >
           <Download className="h-3.5 w-3.5" />
-          Add session pack
+          Import skill pack
         </button>
       </div>
 
+      {showImporter && (
+        <form className="director card" onSubmit={handleImportSubmit}>
+          <h3>
+            <Download />
+            External skill importer
+          </h3>
+          <fieldset disabled={reading}>
+            <label>
+              Skill pack name
+              <input
+                required
+                maxLength={80}
+                value={importName}
+                onChange={(e) => setImportName(e.target.value)}
+                placeholder="Orbit launch"
+              />
+            </label>
+            <label>
+              Guide, snippet or public HTTPS link
+              <textarea
+                required
+                rows={4}
+                maxLength={50000}
+                value={importSource}
+                onChange={(e) => setImportSource(e.target.value)}
+                placeholder="Paste a GitHub repo, documentation URL, easing curve or camera guide…"
+              />
+            </label>
+            <p>
+              Reads the public README, document or pasted text. Only recognized settings and source
+              attribution are saved. No scripts run. Reusing a name updates that pack.
+            </p>
+            <div className="buttons">
+              <button type="button" className="sub-action" onClick={() => setShowImporter(false)}>
+                Cancel
+              </button>
+              <button className="action" type="submit">
+                {reading ? "Reading source…" : "Parse & save pack"}
+              </button>
+            </div>
+          </fieldset>
+          {issue && <div role="alert">{issue}</div>}
+        </form>
+      )}
+      {knowledge?.external?.map((pack) => (
+        <section key={pack.id} className="card director">
+          <div className="row wrap">
+            <h3>
+              <Sparkles />
+              {pack.name}
+            </h3>
+            <button className="text-btn" onClick={() => usePack(pack.id)}>
+              Use in Director
+            </button>
+          </div>
+          <p>
+            {pack.source} · {new Date(pack.savedAt).toLocaleDateString()}
+          </p>
+          <div className="pack-tokens">
+            {[
+              ...pack.tools,
+              ...pack.cameras,
+              ...pack.transitions,
+              ...pack.lighting,
+              ...pack.curves,
+              ...pack.graphics,
+              ...pack.durations.map((d) => d + "s"),
+            ].map((v, i) => (
+              <span key={i}>{v}</span>
+            ))}
+          </div>
+        </section>
+      ))}
       {knowledge && (
         <section className="card space-y-4">
           <div className="row wrap">
@@ -216,50 +308,6 @@ export function SkillsEvolutionLabTab({
           </details>
         </section>
       )}
-      {showImporter && (
-        <form
-          onSubmit={handleImportSubmit}
-          className="rounded-2xl border border-violet-500/40 bg-[#151B2E] p-4 space-y-3"
-        >
-          <h3 className="text-sm font-semibold text-white">
-            Bookmark a snippet or link for this session
-          </h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input
-              type="text"
-              required
-              value={importName}
-              onChange={(e) => setImportName(e.target.value)}
-              placeholder="Skill Pack Name (e.g. GSAP Elastic Text)"
-              className="rounded-lg border border-white/10 bg-[#0A0D18] px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
-            />
-            <input
-              type="text"
-              required
-              value={importSource}
-              onChange={(e) => setImportSource(e.target.value)}
-              placeholder="URL or CSS/Prompt snippet..."
-              className="rounded-lg border border-white/10 bg-[#0A0D18] px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowImporter(false)}
-              className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="rounded-lg bg-violet-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet-500"
-            >
-              Add to session
-            </button>
-          </div>
-        </form>
-      )}
-
       {/* Imported Local Skills & Agents Bridge */}
       <div className="rounded-2xl border border-white/10 bg-[#151B2E]/90 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -428,7 +476,7 @@ export function SkillsEvolutionLabTab({
       <div className="rounded-2xl border border-white/10 bg-[#151B2E]/90 p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Cpu className="h-4 w-4 text-violet-400" />
-          <h3 className="text-sm font-semibold text-white">Starter & session packs · example scores</h3>
+          <h3 className="text-sm font-semibold text-white">Starter packs · example scores</h3>
         </div>
         <div className="grid grid-cols-1 gap-3 @[620px]:grid-cols-2">
           {skillPacks.map((pack) => (

@@ -63,7 +63,7 @@ export function Analyzer({ lab, media, file, loading, onChoose, onApply, onViewL
             </p>
           </div>
           {name && (
-            <button className="action" disabled={busy || loading} onClick={extract}>
+            <button className="action" disabled={busy || loading} onClick={() => extract()}>
               <ScanLine />
               {busy ? "Analyzing…" : report ? "Extract again" : "Extract Style DNA"}
             </button>

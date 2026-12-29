@@ -1,3 +1,4 @@
+import { validPlan } from "@/lib/director/plan";
 import { validEdit } from "@/lib/timeline";
 import type { Edit } from "@/types/studio";
 import { getKnowledge, recordFeedback } from "@/lib/knowledge/store";
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as Partial<StudioProject>;
     if (
       !body ||
+      (body.director !== undefined && !validPlan(body.director)) ||
       ((body.tracks !== undefined || body.seedAsset !== undefined) && !validEdit(body as Edit)) ||
       typeof body.prompt !== "string" ||
       !body.prompt.trim() ||
@@ -64,6 +66,7 @@ export async function POST(request: Request) {
     }
     const newProject: StudioProject = {
       styleId: body.styleId,
+      director: body.director,
       promptBeforeEdit: body.promptBeforeEdit,
       id: `proj-${crypto.randomUUID()}`,
       title: body.title?.trim() || "Untitled Studio Cut",

@@ -29,11 +29,11 @@ import type {
   LocalSkillEntry,
   MotionTemplate,
   Resolution,
-  SkillPack,
   StudioProject,
   StudioTab,
   SystemDependency,
 } from "@/types/studio";
+import { Director, Launch, useDirector } from "./Director";
 import { CreateStudioTab } from "./CreateStudioTab";
 import { ReferenceAnalyzerTab } from "./ReferenceAnalyzerTab";
 import { SkillsEvolutionLabTab } from "./SkillsEvolutionLabTab";
@@ -94,7 +94,9 @@ export function StudioShell() {
   );
   const main = tracks.find((t) => t.id === "V1")!;
   const beats = main.clips;
-  const [timeline, setTimeline] = useState(false);
+  const [view, setView] = useState<"director" | "timeline" | "board">("board");
+  const timeline = view === "timeline";
+  const setTimeline = (next: boolean) => setView(next ? "timeline" : "board");
   const [selected, select] = useState("b1");
   const [time, setTime] = useState(0);
   function setBeats(next: BeatSpec[]) {
@@ -140,7 +142,6 @@ export function StudioShell() {
   const [localSkills, setLocalSkills] = useState<LocalSkillEntry[]>([]);
   const [dependencies, setDependencies] = useState<SystemDependency[]>([]);
   const [projects, setProjects] = useState<StudioProject[]>(INITIAL_PROJECTS);
-  const [skillPacks, setSkillPacks] = useState<SkillPack[]>(INITIAL_SKILL_PACKS);
 
   // Preview & Toast State
 
@@ -166,6 +167,44 @@ export function StudioShell() {
     () => ({ tracks, aspectRatio, durationSec, resolution, seedAsset: seed?.asset }),
     [tracks, aspectRatio, durationSec, resolution, seed],
   );
+  const openDirector = () => {
+    setView("director");
+    setActiveTab("create");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const director = useDirector({
+    lab,
+    engine,
+    goal: ideaPrompt,
+    product: seed?.asset,
+    tracks,
+    open: openDirector,
+    apply: (p, rows, id) => {
+      if (!id || !main.clips.some((c) => c.id.startsWith(p.id + "-"))) {
+        setDurationSec(p.durationSec);
+        setAspectRatio(p.aspectRatio);
+      }
+      setTracks(rows);
+      const target = rows.find((t) => t.id === "V1")!.clips.find((c) => c.id === (id || p.shots[0].id));
+      select(target?.id || "");
+      setSeek({ time: target && id ? target.start + Math.min(0.5, target.durationSec / 2) : 0 });
+    },
+  });
+  const linked = !!director.plan && beats.some((c) => c.id.startsWith(director.plan!.id + "-"));
+  function setGoal(v: string) {
+    director.reset();
+    setIdeaPrompt(v);
+  }
+  function attachVideo(input: File | string | null) {
+    director.reset();
+    setSavedMedia((m) => ({ ...m, reference: null }));
+    loadReference(input);
+  }
+  function attachProduct(file: File | null) {
+    director.reset();
+    setSavedMedia((m) => ({ ...m, seed: null }));
+    loadSeed(file);
+  }
   const fetchHealth = useCallback(async () => {
     setHealthStatus("Scanning tools…");
     try {
@@ -242,6 +281,7 @@ export function StudioShell() {
           prompt: ideaPrompt,
           referenceName,
           tracks,
+          director: director.plan,
           seedAsset: seed?.asset,
           beats,
           status: "Planned",
@@ -299,6 +339,7 @@ export function StudioShell() {
       tracks,
       seedAsset: seed?.asset,
       fps: 30,
+      director: director.plan,
       beats,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -363,21 +404,6 @@ export function StudioShell() {
     notify("Applied " + cam.name + " to the main shot.");
   };
 
-  const handleImportExternalSkill = (name: string, urlOrSnippet: string) => {
-    const newPack: SkillPack = {
-      id: `pack-ext-${Date.now()}`,
-      name,
-      level: 2,
-      category: "motion",
-      description: `Imported from ${urlOrSnippet}`,
-      sourceLayer: "Layer 3: External Registry",
-      itemsCount: 1,
-      score: 80,
-    };
-    setSkillPacks((prev) => [newPack, ...prev]);
-    notify(`Bookmarked for this session: ${name}`);
-  };
-
   function applyStyle(pack: StylePack) {
     const dna = pack.dna;
     const duration = Math.min(60, Math.max(4, Math.round(dna.sampledSec)));
@@ -411,7 +437,7 @@ export function StudioShell() {
             V&amp;R <span>Studio</span>
           </h1>
         </div>
-        <nav className="tabs" aria-label="Studio Modes">
+        <nav className="tabs" inert={director.busy} aria-label="Studio Modes">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -431,7 +457,7 @@ export function StudioShell() {
         </nav>
       </header>
       <div className="workspace">
-        <aside className="rail">
+        <aside className="rail" inert={director.busy}>
           <div>
             <h2 className="section-name">
               <SlidersHorizontal /> Project settings
@@ -508,7 +534,7 @@ export function StudioShell() {
 
               <div>
                 <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Target engine
+                  Video provider
                 </label>
                 <select
                   value={engine}
@@ -519,7 +545,7 @@ export function StudioShell() {
                   <option value="remotion-local">Remotion + FFmpeg</option>
                   <option value="veo-gemini">Google Veo 3.1 / Gemini</option>
                   <option value="runway-gen4">Runway Gen-4.5</option>
-                  <option value="kling-4">Kling 4.0</option>
+                  <option value="kling-4">Kling Video</option>
                   <option value="comfyui-local">ComfyUI (Local)</option>
                 </select>
               </div>
@@ -590,7 +616,11 @@ export function StudioShell() {
                 />
                 <Pencil />
               </label>
-              <button className="sub-action" onClick={handleSaveProject} disabled={saving || uploading}>
+              <button
+                className="sub-action"
+                onClick={handleSaveProject}
+                disabled={saving || uploading || director.busy}
+              >
                 <Save />
                 {saving ? "Saving…" : "Save to Queue"}
               </button>
@@ -598,8 +628,12 @@ export function StudioShell() {
           )}
           {activeTab === "create" && (
             <>
-              <div className="view-mode">
-                <button aria-pressed={!timeline} onClick={() => setTimeline(false)}>
+              <div className="view-mode" inert={director.busy}>
+                <button aria-pressed={view === "director"} onClick={openDirector}>
+                  <Clapperboard />
+                  Director
+                </button>
+                <button aria-pressed={view === "board"} onClick={() => setTimeline(false)}>
                   <PanelsTopLeft />
                   Storyboard
                 </button>
@@ -622,7 +656,29 @@ export function StudioShell() {
                       : beats.length + " shots"}
                 </span>
               </div>
-              {timeline ? (
+              {view === "director" ? (
+                <Director
+                  d={director}
+                  cameras={cameras}
+                  packs={knowledge?.external ?? []}
+                  goal={ideaPrompt}
+                  onGoal={setGoal}
+                  seed={seed}
+                  reference={referenceName}
+                  attachVideo={attachVideo}
+                  attachProduct={attachProduct}
+                  loading={loading || uploading || lab.busy}
+                  linked={linked}
+                  seek={(shot) => {
+                    const c = beats.find((c) => c.id === shot.id);
+                    if (c) {
+                      select(c.id);
+                      setSeek({ time: c.start + Math.min(0.5, c.durationSec / 2) });
+                    }
+                  }}
+                  timeline={() => setTimeline(true)}
+                />
+              ) : timeline ? (
                 <Timeline
                   tracks={tracks}
                   update={setTracks}
@@ -638,6 +694,22 @@ export function StudioShell() {
                 />
               ) : (
                 <CreateStudioTab
+                  launch={
+                    <Launch
+                      d={director}
+                      ready={
+                        !!(
+                          seed?.asset &&
+                          (reference || videoFile || director.plan) &&
+                          ideaPrompt.trim() &&
+                          !uploading &&
+                          !loading &&
+                          !lab.busy
+                        )
+                      }
+                      open={openDirector}
+                    />
+                  }
                   locked={main.locked}
                   playhead={time}
                   stylePack={activeStyle}
@@ -652,7 +724,7 @@ export function StudioShell() {
                   durationSec={durationSec}
                   autoEnhance={autoEnhance}
                   ideaPrompt={ideaPrompt}
-                  setIdeaPrompt={setIdeaPrompt}
+                  setIdeaPrompt={setGoal}
                   selectedCameraId={selectedCameraId}
                   setSelectedCameraId={setSelectedCameraId}
                   beats={beats}
@@ -661,14 +733,8 @@ export function StudioShell() {
                   loading={loading}
                   seed={seed}
                   savedMedia={savedMedia}
-                  loadReference={(input) => {
-                    setSavedMedia((m) => ({ ...m, reference: null }));
-                    loadReference(input);
-                  }}
-                  loadSeed={(file) => {
-                    setSavedMedia((m) => ({ ...m, seed: null }));
-                    loadSeed(file);
-                  }}
+                  loadReference={attachVideo}
+                  loadSeed={attachProduct}
                   seekBeat={(time) => {
                     setSeek({ time });
                     select(beats.find((c) => c.start === time)?.id || "");
@@ -687,7 +753,7 @@ export function StudioShell() {
                 file={videoFile}
                 media={reference}
                 loading={loading}
-                onChoose={loadReference}
+                onChoose={attachVideo}
                 onApply={applyStyle}
                 onViewLab={() => setActiveTab("skills")}
                 onNotify={notify}
@@ -739,8 +805,12 @@ export function StudioShell() {
                 fetchHealth();
                 notify("Re-scanning local system tools...");
               }}
-              skillPacks={skillPacks}
-              onImportExternalSkill={handleImportExternalSkill}
+              skillPacks={INITIAL_SKILL_PACKS}
+              refreshPacks={lab.refresh}
+              usePack={(id) => {
+                director.packInput(id);
+                openDirector();
+              }}
               onNotify={notify}
             />
           )}
@@ -758,6 +828,8 @@ export function StudioShell() {
             <ProjectsQueueTab
               projects={projects}
               onLoadProject={(proj) => {
+                director.restore(proj.director);
+                setView(proj.director ? "director" : "board");
                 setTitle(proj.title);
                 setStyleId(proj.styleId);
                 setCameraPinned(Boolean(proj.cameraId));
@@ -788,7 +860,7 @@ export function StudioShell() {
           scrub={scrub}
           edit={edit}
           onTime={setTime}
-          uploading={uploading}
+          uploading={uploading || director.busy}
           aspectRatio={aspectRatio}
           durationSec={durationSec}
           resolution={resolution}
@@ -797,7 +869,9 @@ export function StudioShell() {
           reference={reference}
           seed={seed}
           seek={seek}
-          onCompareEmpty={loadReference}
+          onCompareEmpty={(file) => {
+            if (!director.busy) attachVideo(file);
+          }}
           onExportSpec={handleExportSpec}
         />
       </div>

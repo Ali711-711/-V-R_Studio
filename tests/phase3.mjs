@@ -36,14 +36,14 @@ test("old beat sheets map to contiguous shots while modern edits keep gaps", () 
 });
 test("splits and trims preserve source offsets, resolve to frames and respect neighbors", () => {
   const clips = split(list, 1, 3.56, "right");
-  assert.equal(clips[2].offset, 1.6);
-  assert.equal(frames(clips[2].start), 108);
+  assert.equal(clips[2].offset, 1.566667);
+  assert.equal(frames(clips[2].start), 107);
   assert.equal(end(clips[2]), 5);
   assert.equal(split(list, 1, 2, "bad"), list);
   const shortened = trim(clips, 2, "left", 4, 15);
   assert.equal(shortened[2].offset, 2);
   assert.equal(trim(shortened, 2, "right", 10, 15)[2].durationSec, 1);
-  assert.equal(trim(shortened, 2, "move", 2, 15)[2].start, 3.6);
+  assert.equal(trim(shortened, 2, "move", 2, 15)[2].start, 3.566667);
 });
 test("reorder and duplicate preserve total duration. Adds use gaps first", () => {
   const moved = reorder(list, 2, 0);

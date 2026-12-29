@@ -69,7 +69,7 @@ function NumberField({
       <input
         key={value}
         type="number"
-        step={0.1}
+        step="any"
         min={min}
         max={max}
         defaultValue={value}
@@ -143,7 +143,12 @@ export function Timeline({
   function add(t: Track, fields: Partial<Clip>, length = 3) {
     if (t.locked) return;
     if (t.clips.length >= 128) return notify("Track full.");
-    const c = newClip(key(), Math.min(duration - 0.1, tick(time)), Math.min(duration, length), fields);
+    const c = newClip(
+      key(),
+      Math.min(duration - 1 / 30, tick(time)),
+      Math.min(duration, length),
+      fields,
+    );
     const next = insert(t.clips, c, duration);
     const added = next.find((item) => item.id === c.id);
     if (!added) return notify("No free space here. Trim a clip or add another track.");
@@ -372,7 +377,7 @@ export function Timeline({
                   const still =
                     c.asset && /\.(png|jpg|webp)$/.test(c.asset)
                       ? "/api/media?id=" + c.asset
-                      : !c.asset && t.id === "V1"
+                      : !c.asset && t.id === "V1" && c.graphic !== "director-action"
                         ? seed || "/eclipse.png"
                         : null;
                   return (
@@ -491,13 +496,13 @@ export function Timeline({
             <NumberField
               label="Start (s)"
               min={lo}
-              max={tick(end(clip) - 0.1)}
+              max={tick(end(clip) - 1 / 30)}
               value={clip.start}
               change={(n) => replace(trim(list, i, "left", n, duration))}
             />
             <NumberField
               label="End (s)"
-              min={tick(clip.start + 0.1)}
+              min={tick(clip.start + 1 / 30)}
               max={hi}
               value={end(clip)}
               change={(n) => replace(trim(list, i, "right", n, duration))}
@@ -524,7 +529,11 @@ export function Timeline({
                 </label>
                 <label className="wide">
                   Transition
-                  <select aria-label="Transition" value={clip.transition} onChange={(e) => edit({ transition: e.target.value })}>
+                  <select
+                    aria-label="Transition"
+                    value={clip.transition}
+                    onChange={(e) => edit({ transition: e.target.value })}
+                  >
                     {Array.from(new Set([...transitions, clip.transition])).map((s) => (
                       <option key={s}>{s}</option>
                     ))}
@@ -540,7 +549,14 @@ export function Timeline({
                 </label>
                 <label className="wide">
                   Graphic
-                  <select aria-label="Graphic" value={clip.graphic} onChange={(e) => edit({ graphic: e.target.value })}>
+                  <select
+                    aria-label="Graphic"
+                    value={clip.graphic}
+                    onChange={(e) => edit({ graphic: e.target.value })}
+                  >
+                    {clip.graphic.startsWith("director-") && (
+                      <option value={clip.graphic}>Director plate</option>
+                    )}
                     {Object.entries(graphics).map(([id, label]) => (
                       <option value={id} key={id}>
                         {label}

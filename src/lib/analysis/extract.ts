@@ -1,11 +1,22 @@
 import "server-only";
+import sharp from "sharp";
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { probePython } from "@/lib/system/health";
 import type { StyleDNA } from "@/types/studio";
-import { closestRatio, measureFrames, pacing, rmsDb, SAMPLE_FPS } from "./measure";
+import {
+  accents,
+  sceneSamples,
+  FRAME_BYTES,
+  closestRatio,
+  measureFrames,
+  pacing,
+  rmsDb,
+  SAMPLE_FPS,
+} from "./measure";
 
 const run = promisify(execFile);
 const limit = 90;
@@ -121,7 +132,10 @@ export async function extract(file: string, id: string, filename: string): Promi
       );
       Object.assign(dna, measureFrames(await fs.readFile(frames)));
       dna.sources.push("FFmpeg");
-      dna.sampledSec = Math.min(dna.durationSec ?? limit, dna.frameCount / SAMPLE_FPS);
+      dna.sampledSec =
+        dna.durationSec && Math.abs(dna.durationSec - dna.frameCount / SAMPLE_FPS) <= 1 / SAMPLE_FPS
+          ? Math.min(limit, dna.durationSec)
+          : Math.min(dna.durationSec ?? limit, dna.frameCount / SAMPLE_FPS);
       const cuts = Array.from(
         stderr.matchAll(/\[Parsed_metadata_[^\n]+?lavfi\.scd\.time=([\d.]+)/g),
         (m) => Number(m[1]),
@@ -203,6 +217,24 @@ export async function extract(file: string, id: string, filename: string): Promi
         }
       } catch {
         notes.push("Python analysis failed or timed out. FFmpeg results retained.");
+      }
+    }
+    if (dna.cuts && dna.cuts.length < 128) {
+      const rgb = await fs.readFile(frames);
+      const pcm = await fs.readFile(path.join(dir, "audio.pcm")).catch(() => null);
+      if (pcm) dna.accents = accents(pcm);
+      dna.scenes = sceneSamples(rgb, pcm, dna.cuts, dna.sampledSec);
+      const media = path.resolve("data/media");
+      await fs.mkdir(media, { recursive: true });
+      for (const scene of dna.scenes) {
+        const i = Math.min(dna.frameCount - 1, Math.floor(((scene.start + scene.end) * SAMPLE_FPS) / 2));
+        const name = randomUUID() + ".jpg";
+        await sharp(rgb.subarray(i * FRAME_BYTES, (i + 1) * FRAME_BYTES), {
+          raw: { width: 144, height: 80, channels: 3 },
+        })
+          .jpeg()
+          .toFile(path.join(media, name));
+        scene.thumbnail = name;
       }
     }
     dna.signatureMoves = [

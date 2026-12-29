@@ -32,7 +32,7 @@ export function useKnowledge(
     refresh();
   }, [refresh]);
 
-  async function extract() {
+  async function extract(signal?: AbortSignal) {
     if (!file && !media) return;
     const ticket = ++job.current;
     setBusy(true);
@@ -42,7 +42,7 @@ export function useKnowledge(
       let video = file;
       if (!video && media) {
         // Remote URLs are fetched only by the browser, subject to its CORS policy.
-        const response = await fetch(media.src, { credentials: "omit" });
+        const response = await fetch(media.src, { credentials: "omit", signal });
         if (!response.ok || !response.body) throw Error("Download blocked. Choose a local video file.");
         const reader = response.body.getReader();
         let size = 0;
@@ -75,10 +75,14 @@ export function useKnowledge(
           "Content-Type": "application/octet-stream",
         },
         body: video,
+        signal,
       });
       const data = await res.json();
       if (!res.ok) throw Error(data.error || "Could not analyze this video.");
-      if (ticket === job.current) setReport(data);
+      if (ticket === job.current) {
+        setReport(data);
+        return data as StyleDNA;
+      }
     } catch (err) {
       if (ticket === job.current)
         setError(

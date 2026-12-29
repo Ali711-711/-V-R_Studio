@@ -1,7 +1,7 @@
 import type { BeatSpec, Clip, Edit, Track } from "../types/studio";
 
 export const fps = 30;
-export const tick = (t: number) => Math.round(t * 10) / 10;
+export const tick = (t: number) => Number((Math.round(t * fps) / fps).toFixed(6));
 export const end = (c: Clip) => tick(c.start + c.durationSec);
 export const video = (id: string) => id.startsWith("V");
 export const frames = (sec: number) => Math.round(sec * fps);
@@ -31,7 +31,9 @@ export function dimensions({ resolution, aspectRatio }: Pick<Edit, "resolution" 
   };
 }
 function stamp(s: number) {
-  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + (s % 60).toFixed(1).padStart(4, "0");
+  if (s * 10 === Math.round(s * 10))
+    return String(Math.floor(s / 60)).padStart(2, "0") + ":" + (s % 60).toFixed(1).padStart(4, "0");
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + (s % 60).toFixed(3).padStart(6, "0");
 }
 export function ordered(clips: Clip[]): Clip[] {
   return [...clips]
@@ -131,11 +133,11 @@ export function trim(
   const clamp = (min: number, max: number) => tick(Math.max(min, Math.min(max, value)));
   const start =
     mode === "left"
-      ? clamp(lo, end(c) - 0.1)
+      ? clamp(lo, end(c) - 1 / fps)
       : mode === "move"
         ? clamp(lo, hi - c.durationSec)
         : c.start;
-  const stop = mode === "right" ? clamp(start + 0.1, hi) : end(c);
+  const stop = mode === "right" ? clamp(start + 1 / fps, hi) : end(c);
   const next = {
     ...c,
     start,
@@ -192,7 +194,7 @@ export function insert(list: Clip[], clip: Clip, duration: number, after?: strin
     ]);
   }
   const c = list.find((c) => (after ? c.id === after : c.start <= clip.start && end(c) > clip.start));
-  if (!c || c.durationSec < 0.2) return list;
+  if (!c || frames(c.durationSec) < 2) return list;
   const size = tick(Math.min(clip.durationSec, c.durationSec / 2));
   return ordered([
     ...list.filter((item) => item !== c),
@@ -202,16 +204,22 @@ export function insert(list: Clip[], clip: Clip, duration: number, after?: strin
 }
 export function resize(tracks: Track[], old: number, duration: number) {
   return tracks.map((t) => {
-    if (t.clips.length > duration * 10) throw Error("Too many clips to shorten this edit.");
+    if (t.clips.length > frames(duration)) throw Error("Too many clips to shorten this edit.");
     let cursor = 0;
     return {
       ...t,
       clips: ordered(
         t.clips.map((c, i) => {
-          const latest = duration * 10 - (t.clips.length - i);
-          const start = Math.min(latest, Math.max(cursor, Math.round((c.start * duration * 10) / old)));
-          cursor = Math.min(latest + 1, Math.max(start + 1, Math.round((end(c) * duration * 10) / old)));
-          return { ...c, start: start / 10, durationSec: (cursor - start) / 10 };
+          const latest = frames(duration) - (t.clips.length - i);
+          const start = Math.min(
+            latest,
+            Math.max(cursor, Math.round((c.start * frames(duration)) / old)),
+          );
+          cursor = Math.min(
+            latest + 1,
+            Math.max(start + 1, Math.round((end(c) * frames(duration)) / old)),
+          );
+          return { ...c, start: tick(start / fps), durationSec: tick((cursor - start) / fps) };
         }),
       ),
     };

@@ -82,3 +82,41 @@ export function rmsDb(samples: Buffer) {
   for (let i = 0; i + 1 < samples.length; i += 2) power += (samples.readInt16LE(i) / 32768) ** 2;
   return power ? Number((10 * Math.log10(power / (samples.length / 2))).toFixed(1)) : null;
 }
+
+// Weight transient peaks by their gain over the last window. No synthetic tempo
+// when a clip lacks audible transients.
+export function accents(pcm: Buffer) {
+  const peaks: { at: number; gain: number }[] = [];
+  let previous = -90;
+  for (let i = 0; i < pcm.length; i += 640) {
+    const db = rmsDb(pcm.subarray(i, i + 640)) ?? -90;
+    if (db > -34 && db - previous > 6) {
+      const at = i / 32000,
+        gain = db - previous;
+      const last = peaks.at(-1);
+      if (!last || at - last.at >= 0.22) peaks.push({ at, gain });
+      else if (gain > last.gain) Object.assign(last, { at, gain });
+    }
+    previous = db;
+  }
+  return peaks.map((p) => p.at);
+}
+export function sceneSamples(rgb: Buffer, pcm: Buffer | null, cuts: number[], duration: number) {
+  const count = Math.floor(rgb.length / FRAME_BYTES);
+  return [...cuts, duration].map((end, i) => {
+    const start = cuts[i - 1] ?? 0;
+    const a = Math.min(count - 1, Math.round(start * SAMPLE_FPS));
+    const b = Math.max(a + 1, Math.min(count, Math.round(end * SAMPLE_FPS)));
+    const m = measureFrames(rgb.subarray(a * FRAME_BYTES, b * FRAME_BYTES));
+    return {
+      start,
+      end,
+      lighting: m.lighting,
+      motion: m.motion ?? "Insufficient frames",
+      color: m.palette[0],
+      rmsDb: pcm
+        ? rmsDb(pcm.subarray(Math.round(start * 16000) * 2, Math.round(end * 16000) * 2))
+        : null,
+    };
+  });
+}

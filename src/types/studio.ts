@@ -121,6 +121,7 @@ export interface ReferenceAnalysis {
 }
 
 export interface StudioProject {
+  director?: DirectorPlan;
   tracks?: Track[];
   seedAsset?: string;
   styleId?: string;
@@ -159,6 +160,8 @@ export interface SeedFrame {
 }
 
 export interface StyleDNA {
+  scenes?: SceneSample[];
+  accents?: number[];
   id: string;
   filename: string;
   analyzedAt: string;
@@ -196,6 +199,7 @@ export interface Recipe {
   filter: string;
 }
 export interface Knowledge {
+  external: ExternalPack[];
   styles: (StylePack & { confidence: number })[];
   cameras: CameraMoveSpec[];
   motion: MotionTemplate[];
@@ -215,6 +219,8 @@ export interface Knowledge {
 }
 
 export interface Clip extends BeatSpec {
+  accent?: string;
+  variant?: number;
   start: number;
   volume: number;
   asset?: string;
@@ -235,4 +241,61 @@ export type Edit = {
   aspectRatio: AspectRatio;
   resolution: Resolution;
   durationSec: number;
+};
+
+export type ExternalPack = {
+  id: string;
+  name: string;
+  source: string;
+  savedAt: string;
+  tools: string[];
+  cameras: string[];
+  curves: string[];
+  transitions: string[];
+  lighting: string[];
+  durations: number[];
+  graphics: string[];
+};
+export type SceneSample = {
+  start: number;
+  end: number;
+  lighting: string;
+  motion: string;
+  color: string;
+  rmsDb: number | null;
+  thumbnail?: string;
+};
+export type Role = "Hero" | "Close-up" | "Action";
+export type Direction = SceneSample & {
+  id: string;
+  role: Role;
+  camera: string;
+  transition: string;
+  text: string;
+  sfx: string;
+  action: string;
+  reason: string;
+  negative: string;
+  easing: string;
+  revision: number;
+  provider?: EngineId;
+  asset?: string;
+  dirty?: boolean;
+};
+export type DirectorPlan = {
+  id: string;
+  analysisId: string;
+  goal: string;
+  product: string;
+  oldBrand: string;
+  brand: string;
+  aspectRatio: AspectRatio;
+  durationSec: number;
+  audio?: string;
+  bpm: number | null;
+  accents: number[];
+  shots: Direction[];
+  notes: string[];
+  pack?: string;
+  sources: string[];
 };
