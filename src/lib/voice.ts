@@ -5,12 +5,17 @@ export type Speech = {
   language: "en" | "ar";
   style: "energy" | "deep" | "warm";
   text: string;
+  voice?: string;
 };
 export function validSpeech(input: Speech) {
   return (
     input &&
     ["en", "ar"].includes(input.language) &&
     ["energy", "deep", "warm"].includes(input.style) &&
+    (input.voice === undefined ||
+      (typeof input.voice === "string" &&
+        input.voice.startsWith(input.language + "-") &&
+        /^(ar|en)-[A-Z]{2}-[A-Za-z0-9]{1,55}Neural$/.test(input.voice))) &&
     typeof input.text === "string" &&
     !!input.text.trim() &&
     input.text.length <= 1000 &&

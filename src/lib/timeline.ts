@@ -1,5 +1,6 @@
 import type { BeatSpec, Clip, Edit, Track } from "../types/studio";
 
+import { looks, animations } from "./polish.ts";
 export const fps = 30;
 export const tick = (t: number) => Number((Math.round(t * fps) / fps).toFixed(6));
 export const end = (c: Clip) => tick(c.start + c.durationSec);
@@ -9,7 +10,7 @@ export const graphics: Record<string, string> = {
   plain: "Headline",
   title: "Title card",
   "tpl-kinetic-slam": "Kinetic slam",
-  "tpl-glass-lower-third": "Lower third",
+  ...animations,
   "tpl-caption-karaoke": "Active word",
   "tpl-parallax-ui-card": "Tilt card",
   glow: "Light leak",
@@ -273,6 +274,8 @@ export function assetKey(s: unknown): s is string {
 export function validEdit(e: Edit) {
   if (
     !e ||
+    (e.theme !== undefined && (typeof e.theme !== "string" || !Object.hasOwn(looks, e.theme))) ||
+    (e.master !== undefined && (!Number.isFinite(e.master) || e.master < 0 || e.master > 1)) ||
     !Number.isFinite(e.durationSec) ||
     e.durationSec < 4 ||
     e.durationSec > 60 ||
@@ -316,6 +319,7 @@ export function validEdit(e: Edit) {
           c.start >= (i ? end(t.clips[i - 1]) : 0) &&
           c.durationSec > 0 &&
           end(c) <= e.durationSec &&
+          (c.gainDb === undefined || (Number.isFinite(c.gainDb) && c.gainDb >= -24 && c.gainDb <= 12)) &&
           Number.isFinite(c.volume) &&
           c.volume >= 0 &&
           c.volume <= 1 &&
@@ -340,7 +344,15 @@ export function textPosition(c: Clip) {
     c.textY ??
     (["tpl-glass-lower-third", "tpl-caption-karaoke"].includes(c.graphic)
       ? 75
-      : ["title", "tpl-parallax-ui-card", "tpl-kinetic-slam"].includes(c.graphic)
+      : [
+            "title",
+            "tpl-parallax-ui-card",
+            "tpl-kinetic-slam",
+            "pop-hook",
+            "kinetic-slide",
+            "typewriter",
+            "glowing-title",
+          ].includes(c.graphic)
         ? 42
         : 13)
   );

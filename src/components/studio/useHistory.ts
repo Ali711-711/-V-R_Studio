@@ -26,6 +26,8 @@ export function useHistory(current: Snapshot, restore: (s: Snapshot) => void, bu
     if (busy) return;
     if (
       prev.tracks === current.tracks &&
+      prev.master === current.master &&
+      prev.theme === current.theme &&
       prev.title === current.title &&
       prev.durationSec === current.durationSec &&
       prev.aspectRatio === current.aspectRatio &&
@@ -52,6 +54,8 @@ export function useHistory(current: Snapshot, restore: (s: Snapshot) => void, bu
     refresh((x) => x + 1);
   }, [
     current.tracks,
+    current.theme,
+    current.master,
     current.title,
     current.aspectRatio,
     current.durationSec,

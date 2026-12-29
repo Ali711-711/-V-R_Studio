@@ -22,7 +22,8 @@ export async function POST(request: Request) {
       (body.director !== undefined && !validPlan(body.director)) ||
       ((body.tracks !== undefined || body.seedAsset !== undefined) && !validEdit(body as Edit)) ||
       typeof body.prompt !== "string" ||
-      !body.prompt.trim() ||
+      (!body.prompt.trim() && !body.tracks) ||
+      (!body.tracks && (body.master !== undefined || body.theme !== undefined)) ||
       (body.title !== undefined && typeof body.title !== "string") ||
       !["9:16", "16:9", "1:1", "4:5"].includes(body.aspectRatio ?? "9:16") ||
       !["720p", "1080p", "4K"].includes(body.resolution ?? "1080p") ||
@@ -65,6 +66,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid style or edit." }, { status: 400 });
     }
     const newProject: StudioProject = {
+      master: body.master,
+      theme: body.theme,
+      updatedAt: new Date().toISOString(),
       styleId: body.styleId,
       director: body.director,
       promptBeforeEdit: body.promptBeforeEdit,

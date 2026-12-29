@@ -2,9 +2,21 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { speechAdapters, type VoiceService } from "@/lib/providers/tts";
+import { edgeVoices } from "@/lib/providers/edge";
 import { validSpeech } from "@/lib/voice";
 export const runtime = "nodejs";
-export async function GET() {
+export async function GET(req: Request) {
+  if (new URL(req.url).searchParams.get("voices") === "edge") {
+    if (req.headers.get("sec-fetch-site") === "cross-site") return new Response(null, { status: 403 });
+    try {
+      return Response.json({ voices: await edgeVoices() }, { headers: { "Cache-Control": "no-store" } });
+    } catch {
+      return Response.json(
+        { error: "Voice list unavailable. Check Microsoft connectivity or use the built-in choices." },
+        { status: 502 },
+      );
+    }
+  }
   const states = await Promise.all(
     Object.entries(speechAdapters).map(async ([id, adapter]) => [id, await adapter.ready()]),
   );

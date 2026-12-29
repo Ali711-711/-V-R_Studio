@@ -126,11 +126,7 @@ export function SkillsEvolutionLabTab({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowImporter((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
-        >
+        <button type="button" onClick={() => setShowImporter((v) => !v)} className="import-pack">
           <Download className="h-3.5 w-3.5" />
           {tr("Import skill pack")}{" "}
         </button>

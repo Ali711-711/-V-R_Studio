@@ -1,3 +1,4 @@
+import { findEdge } from "./edge.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
@@ -32,7 +33,7 @@ const delivery = {
   warm: "Warm, friendly and conversational",
 };
 const voiceId = () => process.env.ELEVENLABS_VOICE_ID || "";
-async function helper({ language, style, text }: Speech, edge: boolean) {
+async function helper({ language, style, text, voice: chosen }: Speech, edge: boolean) {
   const dir = await mkdtemp(path.join(tmpdir(), "vr-tts-"));
   try {
     const input = path.join(dir, "script.txt"),
@@ -53,7 +54,7 @@ async function helper({ language, style, text }: Speech, edge: boolean) {
           "--file",
           input,
           "--voice",
-          voice,
+          chosen ?? voice,
           "--rate=" + (fast ? "+18%" : deep ? "-15%" : "-3%"),
           "--write-media",
           output,
@@ -72,10 +73,15 @@ async function helper({ language, style, text }: Speech, edge: boolean) {
           "-w",
           output,
         ];
-    await run(edge ? "edge-tts" : "espeak-ng", args, {
-      windowsHide: true,
-      timeout: 90000,
-    });
+    if (edge) {
+      const launch = await findEdge();
+      if (!launch) throw Error("Edge TTS unavailable");
+      await launch(args, 90000);
+    } else
+      await run("espeak-ng", args, {
+        windowsHide: true,
+        timeout: 90000,
+      });
     return await readFile(output);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -120,7 +126,7 @@ export const speechAdapters: Record<VoiceService, Adapter> = {
       ),
   },
   edge: {
-    ready: binary("edge-tts"),
+    ready: async () => !!(await findEdge()),
     extension: "mp3",
     speak: (s) => helper(s, true),
   },

@@ -64,6 +64,9 @@ import {
   Languages,
 } from "lucide-react";
 import { ExportPanel } from "./ExportPanel";
+import { Launcher, type Start } from "./Launcher";
+import { Looks, TextStyles } from "./Presets";
+import type { Look } from "@/lib/polish";
 import { Voiceover } from "./Voiceover";
 import { addNarration } from "@/lib/voice";
 import { useHistory } from "./useHistory";
@@ -123,8 +126,8 @@ export function StudioShell() {
   const [cameraPinned, setCameraPinned] = useState(false);
   const [promptBeforeEdit, setPromptBeforeEdit] = useState<string>();
   const [selectedCameraId, setSelectedCameraId] = useState(CAMERA_DICTIONARY[0].id);
-  const [tracks, setTracks] = useState(() =>
-    initialTracks(
+  function demoTracks() {
+    return initialTracks(
       INITIAL_PROJECTS[0].beats.map((beat, index) => ({
         ...beat,
         graphic: index === 3 ? "title" : "plain",
@@ -132,8 +135,17 @@ export function StudioShell() {
         shotType: ["Opening wide", "Subject reveal", "Orbital sweep", "Title card"][index],
       })),
       true,
-    ),
-  );
+    );
+  }
+  const [tracks, setTracks] = useState(demoTracks);
+  const [master, setMaster] = useState(1);
+  const [theme, setTheme] = useState<Look>("original");
+  const [launch, launching] = useState<"splash" | "open" | null>("splash");
+  const [session, setSession] = useState(0);
+  function toggleLanguage() {
+    localStorage.setItem("vr-language", ar ? "en" : "ar");
+    language(!ar);
+  }
   const main = tracks.find((t) => t.id === "V1")!;
   const beats = main.clips;
   const [selected, select] = useState("b1");
@@ -208,12 +220,14 @@ export function StudioShell() {
   const edit = React.useMemo(
     () => ({
       tracks,
+      theme,
+      master,
       aspectRatio,
       durationSec,
       resolution,
       seedAsset: seed?.asset,
     }),
-    [tracks, aspectRatio, durationSec, resolution, seed],
+    [tracks, aspectRatio, durationSec, resolution, seed, master, theme],
   );
   const openDirector = () => open("director");
   const director = useDirector({
@@ -307,7 +321,6 @@ export function StudioShell() {
   };
 
   const handleSaveProject = async () => {
-    if (!ideaPrompt.trim()) return notify("Enter a video idea before saving.");
     setSaving(true);
     try {
       const res = await fetch("/api/projects", {
@@ -315,6 +328,8 @@ export function StudioShell() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
+          theme,
+          master,
           cameraId: selectedCameraId,
           styleId,
           promptBeforeEdit,
@@ -370,7 +385,7 @@ export function StudioShell() {
     const payload = {
       studio: "V&R Studio",
       exportedAt: new Date().toISOString(),
-      settings: { aspectRatio, durationSec, resolution, engine, autoEnhance },
+      settings: { aspectRatio, durationSec, resolution, engine, autoEnhance, theme, master },
       prompt: ideaPrompt,
       title,
       cameraId: selectedCameraId,
@@ -409,7 +424,7 @@ export function StudioShell() {
     focusClip(true);
     return true;
   }
-  const handleApplyTemplate = (tpl: MotionTemplate) => {
+  const handleApplyTemplate = (tpl: Pick<MotionTemplate, "id" | "name" | "durationSec" | "easing">) => {
     if (tpl.id === "tpl-orbit-rig" || tpl.id === "tpl-whip-zoom-cut") {
       if (
         !applyToShot(
@@ -426,7 +441,7 @@ export function StudioShell() {
       const id = crypto.randomUUID();
       const c = newClip(id, Math.min(durationSec - 0.1, tick(time)), tick(tpl.durationSec), {
         graphic: tpl.id,
-        overlayText: title || "New title",
+        overlayText: title || tr("New title"),
         shotType: tpl.name,
         cameraMove: "Locked Static",
         easingCurve: tpl.easing,
@@ -466,6 +481,8 @@ export function StudioShell() {
     (s) => {
       setTracks(s.tracks);
       setTitle(s.title);
+      setMaster(s.master ?? 1);
+      setTheme(s.theme ?? "original");
       select(s.selected);
       setAspectRatio(s.aspectRatio);
       setDurationSec(s.durationSec);
@@ -475,6 +492,91 @@ export function StudioShell() {
     },
     director.busy,
   );
+  function loadProject(proj: StudioProject) {
+    launching(null);
+    setSession((v) => v + 1);
+    setMaster(proj.master ?? 1);
+    setTheme(proj.theme ?? "original");
+    director.restore(proj.director);
+    history.clear();
+    setTitle(proj.title);
+    setStyleId(proj.styleId);
+    setCameraPinned(Boolean(proj.cameraId));
+    setPromptBeforeEdit(undefined);
+    setSelectedCameraId(proj.cameraId || CAMERA_DICTIONARY[0].id);
+    setAutoEnhance(proj.autoEnhance ?? true);
+    setSeek({ time: 0 });
+    if ((videoFile?.name ?? reference?.filename) !== proj.referenceName) loadReference(null);
+    restoreSeed(proj.seedAsset, proj.seedName);
+    setSavedMedia({
+      reference: proj.referenceName,
+      seed: proj.seedName,
+    });
+    setAspectRatio(proj.aspectRatio);
+    setDurationSec(proj.durationSec);
+    setResolution(proj.resolution);
+    setEngine(proj.engine);
+    setIdeaPrompt(proj.prompt);
+    setTracks(proj.tracks ?? initialTracks(proj.beats));
+    select(proj.beats[0]?.id || "");
+    setActiveTab("create");
+
+    if (matchMedia("(max-width: 900px)").matches) open("");
+    if (proj.id) notify("Project loaded.");
+  }
+  function startProject(kind: Start) {
+    const reel = kind === "reel",
+      blank = kind === "blank";
+    const tracks = blank ? initialTracks([]) : reel ? resize(demoTracks(), 15, 8) : demoTracks();
+    if (reel) {
+      const scenes = tracks.find((t) => t.id === "V1")!.clips;
+      scenes.forEach((c, i) => {
+        c.overlayText = (
+          ar
+            ? ["انطلق", "تخطَّ الحدود", "اصنع الفرق", "الآن"]
+            : ["Pulse", "Go further", "Break free", "Now"]
+        )[i];
+        c.graphic = ["pop-hook", "kinetic-slide", "typewriter", "glowing-title"][i];
+      });
+      tracks.find((t) => t.id === "V3")!.clips = [];
+    }
+    loadProject({
+      ...INITIAL_PROJECTS[0],
+      id: "",
+      title: blank ? tr("Untitled") : reel ? tr("Vertical Reel") : "Beyond Orbit",
+      referenceName: null,
+      aspectRatio: reel ? "9:16" : "16:9",
+      durationSec: reel ? 8 : 15,
+      theme: reel ? "neon" : "original",
+      tracks,
+      beats: tracks.find((t) => t.id === "V1")!.clips,
+      prompt: blank || reel ? "" : demoIdea,
+    });
+  }
+  function launchProjects() {
+    more(false);
+    setSeek({ time });
+    launching("open");
+  }
+  function addAnimation(id: string, name: string) {
+    const row = tracks.find((t) => t.id === "V3");
+    const clip = row?.clips.find((c) => c.id === selected);
+    if (row && clip && !clip.asset && clip.overlayText) {
+      if (row.locked) return notify("Make room on V3 and unlock it first.");
+      setTracks(
+        tracks.map((t) =>
+          t === row
+            ? {
+                ...t,
+                clips: t.clips.map((c) => (c === clip ? { ...c, graphic: id, shotType: name } : c)),
+              }
+            : t,
+        ),
+      );
+      setSeek({ time: clip.start + Math.min(0.5, clip.durationSec / 2) });
+      focusClip(true);
+    } else handleApplyTemplate({ id, name, durationSec: 3, easing: "ease-out" });
+  }
   const shot = director.plan?.shots.find((c) => c.id === selected);
   const wide = ["projects", "skills", "analyzer", "board"].includes(panel);
   const name =
@@ -507,6 +609,16 @@ export function StudioShell() {
   }
   return (
     <Language.Provider value={{ ar, tr }}>
+      {launch && (
+        <Launcher
+          splash={launch === "splash"}
+          projects={projects}
+          start={startProject}
+          load={loadProject}
+          close={() => launching(null)}
+          toggle={toggleLanguage}
+        />
+      )}
       <div
         className={
           "workbench" +
@@ -583,10 +695,7 @@ export function StudioShell() {
             <button
               className="language"
               aria-label={ar ? "English" : "العربية"}
-              onClick={() => {
-                localStorage.setItem("vr-language", ar ? "en" : "ar");
-                language(!ar);
-              }}
+              onClick={toggleLanguage}
             >
               <Languages />
               {ar ? "English" : "العربية"}
@@ -608,6 +717,10 @@ export function StudioShell() {
                 <>
                   <button className="shield" aria-label={tr("Close menu")} onClick={() => more(false)} />
                   <div className="popup" inert={director.busy}>
+                    <button disabled={saving || uploading} onClick={launchProjects}>
+                      <FolderOpen />
+                      {tr("Project launcher")}
+                    </button>
                     <button onClick={() => open("settings")}>
                       <Settings2 />
                       {tr("Project settings")}{" "}
@@ -881,8 +994,9 @@ export function StudioShell() {
                   <Plus />
                   {tr("Add Text")}{" "}
                 </button>
+                <TextStyles apply={addAnimation} />
                 {(knowledge?.motion ?? MOTION_TEMPLATES)
-                  .filter((t) => /slam|caption|lower/.test(t.id))
+                  .filter((t) => /slam|caption/.test(t.id))
                   .map((t) => (
                     <button
                       key={t.id}
@@ -897,6 +1011,7 @@ export function StudioShell() {
             )}
             {panel === "effects" && (
               <div className="stack">
+                <Looks value={theme} change={setTheme} />
                 <button className="preset flare" onClick={() => tools.current?.quick("V2")}>
                   {tr("Light leak")} <Plus />
                 </button>
@@ -911,6 +1026,7 @@ export function StudioShell() {
             )}
             <div hidden={panel !== "audio"}>
               <Voiceover
+                key={session}
                 product={director.plan?.brand || director.inferred.brand || title}
                 insert={narrate}
               />
@@ -1058,50 +1174,37 @@ export function StudioShell() {
             )}
 
             {panel === "templates" && (
-              <TemplateLibraryHubTab
-                templates={knowledge?.motion ?? MOTION_TEMPLATES}
-                cameraDictionary={cameras}
-                onApplyTemplate={handleApplyTemplate}
-                onApplyCamera={handleApplyCamera}
-              />
+              <>
+                <Looks value={theme} change={setTheme} />
+                <TextStyles apply={addAnimation} />
+                <TemplateLibraryHubTab
+                  templates={knowledge?.motion ?? MOTION_TEMPLATES}
+                  cameraDictionary={cameras}
+                  onApplyTemplate={handleApplyTemplate}
+                  onApplyCamera={handleApplyCamera}
+                />
+              </>
             )}
 
             {panel === "projects" && (
-              <ProjectsQueueTab
-                projects={projects}
-                onLoadProject={(proj) => {
-                  director.restore(proj.director);
-                  history.clear();
-                  setTitle(proj.title);
-                  setStyleId(proj.styleId);
-                  setCameraPinned(Boolean(proj.cameraId));
-                  setPromptBeforeEdit(undefined);
-                  setSelectedCameraId(proj.cameraId || CAMERA_DICTIONARY[0].id);
-                  setAutoEnhance(proj.autoEnhance ?? true);
-                  setSeek({ time: 0 });
-                  if ((videoFile?.name ?? reference?.filename) !== proj.referenceName)
-                    loadReference(null);
-                  restoreSeed(proj.seedAsset, proj.seedName);
-                  setSavedMedia({
-                    reference: proj.referenceName,
-                    seed: proj.seedName,
-                  });
-                  setAspectRatio(proj.aspectRatio);
-                  setDurationSec(proj.durationSec);
-                  setResolution(proj.resolution);
-                  setEngine(proj.engine);
-                  setIdeaPrompt(proj.prompt);
-                  setTracks(proj.tracks ?? initialTracks(proj.beats));
-                  select(proj.beats[0]?.id || "");
-                  setActiveTab("create");
-                  notify("Project loaded.");
-                }}
-                onRateProject={handleRateProject}
-              />
+              <>
+                <button className="link-row" onClick={launchProjects}>
+                  <Plus />
+                  {tr("New Project")}
+                  <ChevronRight />
+                </button>
+                <ProjectsQueueTab
+                  projects={projects}
+                  onLoadProject={loadProject}
+                  onRateProject={handleRateProject}
+                />
+              </>
             )}
           </div>
         </div>
         <MasterPreviewPanel
+          key={"preview-" + session}
+          setMaster={setMaster}
           scrub={scrub}
           edit={edit}
           onTime={setTime}
@@ -1120,6 +1223,7 @@ export function StudioShell() {
           settings={() => open("settings")}
         />
         <Timeline
+          key={"timeline-" + session}
           tools={tools}
           inspect={focusClip}
           busy={director.busy}

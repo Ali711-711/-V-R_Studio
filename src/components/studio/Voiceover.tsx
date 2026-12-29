@@ -13,6 +13,19 @@ export function Voiceover({
 }) {
   const { ar, tr } = useLanguage();
   const [language, lang] = useState<Speech["language"]>(ar ? "ar" : "en");
+  const [voices, setVoices] = useState([
+    "ar-SA-HamedNeural",
+    "ar-SA-ZariyahNeural",
+    "ar-EG-SalmaNeural",
+    "ar-EG-ShakirNeural",
+    "en-US-GuyNeural",
+    "en-US-JennyNeural",
+    "en-GB-HollieNeural",
+    "en-GB-OliverNeural",
+  ]);
+  const [voice, setVoice] = useState("");
+  const [listing, list] = useState(false);
+  const [checking, check] = useState(true);
   const [style, tone] = useState<Speech["style"]>("energy");
   const [text, script] = useState("");
   const [provider, choose] = useState("");
@@ -32,14 +45,33 @@ export function Voiceover({
       .then((r) => r.json())
       .then((s) => {
         setReady(s);
-        choose(Object.keys(names).find((k) => s[k]) || "");
+        choose((current) => current || Object.keys(names).find((k) => s[k]) || "");
       })
-      .catch(() => fail("Speech provider unavailable. Check setup and restart."));
+      .catch(() => fail("Speech provider unavailable. Check setup and restart."))
+      .finally(() => check(false));
   }, []);
   function reset() {
     preview("");
     length(0);
     fail("");
+  }
+  async function refresh() {
+    list(true);
+    fail("");
+    try {
+      const r = await fetch("/api/voiceover?voices=edge");
+      if (!r.ok) throw Error();
+      const data = await r.json();
+      setVoices(data.voices);
+      if (voice && !data.voices.includes(voice)) {
+        setVoice("");
+        reset();
+      }
+    } catch {
+      fail("Voice list unavailable. Check Microsoft connectivity or use the built-in choices.");
+    } finally {
+      list(false);
+    }
   }
   async function generate() {
     reset();
@@ -48,7 +80,13 @@ export function Voiceover({
       const r = await fetch("/api/voiceover", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ language, style, text, provider }),
+        body: JSON.stringify({
+          language,
+          style,
+          text,
+          provider,
+          voice: provider === "edge" && voice ? voice : undefined,
+        }),
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error);
@@ -60,7 +98,7 @@ export function Voiceover({
     }
   }
   return (
-    <fieldset className="voice form" disabled={busy}>
+    <fieldset className="voice form" disabled={busy || listing}>
       <h3>
         <Mic />
         {tr("Voiceover")}{" "}
@@ -71,6 +109,7 @@ export function Voiceover({
           aria-label={tr("Language")}
           value={language}
           onChange={(e) => {
+            setVoice("");
             lang(e.target.value as Speech["language"]);
             reset();
           }}
@@ -98,13 +137,16 @@ export function Voiceover({
         {tr("Speech service")}{" "}
         <select
           aria-label={tr("Speech service")}
+          disabled={checking}
           value={provider}
           onChange={(e) => {
             choose(e.target.value);
             reset();
           }}
         >
-          {!provider && <option value="">{tr("No voice service ready")}</option>}
+          {!provider && (
+            <option value="">{tr(checking ? "Checking voices…" : "No voice service ready")}</option>
+          )}
           {Object.keys(names).map((k) => (
             <option value={k} key={k} disabled={!ready[k]}>
               {names[k]}
@@ -113,6 +155,34 @@ export function Voiceover({
           ))}
         </select>
       </label>
+      {provider === "edge" && (
+        <>
+          <label>
+            {tr("Voice")}
+            <select
+              dir="ltr"
+              aria-label={tr("Voice")}
+              value={voice}
+              onChange={(e) => {
+                setVoice(e.target.value);
+                reset();
+              }}
+            >
+              <option value="">{tr("Match voice style")}</option>
+              {voices
+                .filter((v) => v.startsWith(language + "-"))
+                .map((v) => (
+                  <option key={v} value={v}>
+                    {v.slice(6).replace(/Neural$/, "")} · {v.slice(0, 5)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button type="button" onClick={refresh} className="text-btn">
+            {tr(listing ? "Checking voices…" : "Load all Edge voices")}
+          </button>
+        </>
+      )}
       <p>
         {tr(
           !provider

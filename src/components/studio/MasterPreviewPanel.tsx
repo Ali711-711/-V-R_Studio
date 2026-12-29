@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
+import { MeterBus, MonitorTap, MixMeter } from "./MixMeter";
 import { StudioMovie } from "@/motion/StudioMovie";
 import { fps, frames, dimensions, end } from "@/lib/timeline";
 
@@ -35,6 +36,7 @@ interface MasterPreviewPanelProps {
   scrub: (time: number) => void;
   beats: Clip[];
   edit: Edit;
+  setMaster: (v: number) => void;
   onTime: (time: number) => void;
   uploading: boolean;
   reference: ReferenceMedia | null;
@@ -51,6 +53,14 @@ const STAGES: Array<{ id: PipelineStage; label: string }> = [
   { id: "render", label: "Edit / Render" },
 ];
 
+function PreviewMovie({ edit }: { edit: Edit }) {
+  return (
+    <>
+      <MonitorTap />
+      <StudioMovie edit={edit} />
+    </>
+  );
+}
 export function MasterPreviewPanel({
   aspectRatio,
   durationSec,
@@ -59,6 +69,7 @@ export function MasterPreviewPanel({
   scrub,
   beats,
   edit,
+  setMaster,
   onTime,
   uploading,
   reference,
@@ -69,6 +80,7 @@ export function MasterPreviewPanel({
 }: MasterPreviewPanelProps) {
   const { tr } = useLanguage();
 
+  const [bus, setBus] = useState<GainNode | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [compareRef, setCompareRef] = useState(false);
@@ -165,24 +177,26 @@ export function MasterPreviewPanel({
             width: `min(100%, var(--frame-height) * ${w / h})`,
           }}
         >
-          <Player
-            ref={movie}
-            component={StudioMovie}
-            inputProps={props}
-            durationInFrames={total}
-            fps={fps}
-            compositionWidth={dimensions(edit).width}
-            compositionHeight={dimensions(edit).height}
-            loop
-            controls={false}
-            clickToPlay={false}
-            style={{ width: "100%", height: "100%" }}
-            errorFallback={() => (
-              <div style={{ color: "white", fontSize: 55 }}>
-                {tr("Preview unavailable. Check imported media.")}{" "}
-              </div>
-            )}
-          />
+          <MeterBus.Provider value={setBus}>
+            <Player
+              ref={movie}
+              component={PreviewMovie}
+              inputProps={props}
+              durationInFrames={total}
+              fps={fps}
+              compositionWidth={dimensions(edit).width}
+              compositionHeight={dimensions(edit).height}
+              loop
+              controls={false}
+              clickToPlay={false}
+              style={{ width: "100%", height: "100%" }}
+              errorFallback={() => (
+                <div style={{ color: "white", fontSize: 55 }}>
+                  {tr("Preview unavailable. Check imported media.")}{" "}
+                </div>
+              )}
+            />
+          </MeterBus.Provider>
         </div>
         {compareRef &&
           (reference ? (
@@ -264,6 +278,7 @@ export function MasterPreviewPanel({
           }}
         />
       </div>
+      <MixMeter bus={bus} playing={isPlaying} master={edit.master ?? 1} change={setMaster} />
       <details className="pipeline">
         <summary>{tr("Studio pipeline")}</summary>
         <div>

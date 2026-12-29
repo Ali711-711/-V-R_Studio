@@ -121,6 +121,9 @@ export interface ReferenceAnalysis {
 }
 
 export interface StudioProject {
+  theme?: import("../lib/polish").Look;
+  master?: number;
+  updatedAt?: string;
   director?: DirectorPlan;
   tracks?: Track[];
   seedAsset?: string;
@@ -232,6 +235,7 @@ export interface Clip extends BeatSpec {
   asset?: string;
   offset: number;
   graphic: string;
+  gainDb?: number;
 }
 export interface Track {
   id: string;
@@ -242,6 +246,8 @@ export interface Track {
   clips: Clip[];
 }
 export type Edit = {
+  theme?: import("../lib/polish").Look;
+  master?: number;
   tracks: Track[];
   seedAsset?: string;
   aspectRatio: AspectRatio;

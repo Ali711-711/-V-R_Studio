@@ -809,10 +809,6 @@
   margin: 0;
   margin-inline-start: auto;
 }
-[dir="rtl"] .workbench .playbar span {
-  left: auto;
-  right: 0;
-}
 [dir="rtl"] .workbench .compare span:after {
   margin-right: auto;
 }

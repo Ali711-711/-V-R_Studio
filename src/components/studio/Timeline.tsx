@@ -743,6 +743,19 @@ export function Timeline({
               {clip.asset && !/\.(png|jpg|webp)$/.test(clip.asset) && (
                 <>
                   <label className="wide">
+                    {tr("Clip gain")} · {(clip.gainDb ?? 0) > 0 ? "+" : ""}
+                    {clip.gainDb ?? 0} dB
+                    <input
+                      type="range"
+                      aria-label={tr("Clip gain")}
+                      min={-24}
+                      max={12}
+                      step={0.5}
+                      value={clip.gainDb ?? 0}
+                      onChange={(e) => edit({ gainDb: +e.target.value })}
+                    />
+                  </label>
+                  <label className="wide">
                     {tr("Volume ·")} {Math.round(clip.volume * 100)}%
                     <input
                       type="range"

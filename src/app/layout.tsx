@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./editor.css";
+import "./studio.css";
 
 export const metadata: Metadata = {
   title: "V&R Studio — Self-Evolving AI Video & Motion Graphics Studio",
