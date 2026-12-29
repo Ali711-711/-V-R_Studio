@@ -1,4 +1,5 @@
 // Imported only from server routes and contract tests. Never serialize configuration.
+import { googleJson, GoogleError } from "./google.ts";
 import { createHmac, randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import type { EngineId } from "../../types/studio";
@@ -113,11 +114,13 @@ export function adapter(id: EngineId, c: ProviderConfig, io: Transport): VideoPr
       const ratio = portrait ? "9:16" : "16:9";
       const inline = image?.toString("base64");
       if (id === "veo-gemini") {
-        const base = "https://generativelanguage.googleapis.com/v1beta/";
-        const headers = { "x-goog-api-key": c.gemini! };
-        const task = await post(
-          base + "models/" + encodeURIComponent(c.veoModel) + ":predictLongRunning",
-          headers,
+        const context = "Veo · " + c.veoModel;
+        const task = await googleJson(
+          io.send,
+          "models/" + encodeURIComponent(c.veoModel) + ":predictLongRunning",
+          c.gemini!,
+          signal,
+          context + " · submission",
           {
             instances: [
               {
@@ -134,15 +137,37 @@ export function adapter(id: EngineId, c: ProviderConfig, io: Transport): VideoPr
           },
         );
         if (!/^(?:models\/[\w.-]+\/)?operations\/[\w-]+$/.test(task.name))
-          throw Error("Invalid operation");
+          throw new GoogleError(context + " · Google did not return a valid operation ID.");
         return poll(async () => {
-          const state = await post(base + task.name, headers);
-          if (state.error) throw Error("Veo task failed");
+          const state = await googleJson(
+            io.send,
+            task.name,
+            c.gemini!,
+            signal,
+            context + " · operation",
+          );
           if (!state.done) return;
           const url = state.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri;
-          if (!url || new URL(url).origin !== "https://generativelanguage.googleapis.com")
-            throw Error("Missing Veo output");
-          return io.file(url, signal, c.gemini);
+          if (state.response?.generateVideoResponse?.raiMediaFilteredCount > 0 && !url)
+            throw new GoogleError(
+              context + " · Google filtered the video for safety. Review this shot.",
+            );
+          if (
+            typeof url !== "string" ||
+            !URL.canParse(url) ||
+            new URL(url).origin !== "https://generativelanguage.googleapis.com"
+          )
+            throw new GoogleError(
+              context + " · Google completed the operation without a downloadable video.",
+            );
+          try {
+            return await io.file(url, signal, c.gemini);
+          } catch (e) {
+            if (e instanceof GoogleError) throw new GoogleError(context + " · " + e.message);
+            throw new GoogleError(
+              context + " · Video download failed. Check the existing operation before resubmitting.",
+            );
+          }
         });
       }
       if (id === "runway-gen4") {

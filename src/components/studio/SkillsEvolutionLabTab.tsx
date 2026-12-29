@@ -1,5 +1,6 @@
 "use client";
 
+import { GoogleModels } from "./GoogleModels";
 import React, { useState } from "react";
 import {
   CheckCircle2,
@@ -135,6 +136,7 @@ export function SkillsEvolutionLabTab({
         </button>
       </div>
 
+      <GoogleModels />
       {showImporter && (
         <form className="director card" onSubmit={handleImportSubmit}>
           <h3>

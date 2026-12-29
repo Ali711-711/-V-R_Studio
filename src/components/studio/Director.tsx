@@ -19,6 +19,7 @@ import {
   brands,
   promptFor,
 } from "@/lib/director/plan";
+import { readModel } from "./GoogleModels";
 import { transitions } from "@/lib/timeline";
 import type {
   CameraMoveSpec,
@@ -117,6 +118,8 @@ export function useDirector({ lab, engine, goal, product, tracks, open, apply }:
         tracks.some((t) => t.locked && (!single || !linked || ["V1", "V3", "A3"].includes(t.id)))
       )
         throw Error("Unlock the tracks before assembling.");
+      // Keep browser overrides fixed for the whole sequence.
+      const veoModel = engine === "veo-gemini" && remote ? readModel("veo") : undefined;
       let next = plan;
       if (!next || mode === "plan") {
         status("Analyzing cuts, light, motion and audio…");
@@ -140,6 +143,7 @@ export function useDirector({ lab, engine, goal, product, tracks, open, apply }:
             keepAudio,
             packId,
             vision,
+            geminiModel: vision ? readModel("gemini") : undefined,
           },
           signal,
         );
@@ -165,7 +169,7 @@ export function useDirector({ lab, engine, goal, product, tracks, open, apply }:
               " · " +
               (remote ? labels[engine] : "Local placeholder"),
           );
-          return send("/generate", { engine, remote, planId: source.id, shot: s }, signal);
+          return send("/generate", { engine, remote, planId: source.id, shot: s, veoModel }, signal);
         },
         (p) => {
           setPlan(p);
@@ -300,6 +304,11 @@ export function Director({
   linked: boolean;
 }) {
   const { tr } = useLanguage();
+
+  const issue = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (d.error) issue.current?.scrollIntoView({ block: "center" });
+  }, [d.error]);
 
   const p = d.plan;
   const ready = !!(seed?.asset && goal.trim() && (reference || p)) && !loading && !d.busy;
@@ -450,7 +459,11 @@ export function Director({
             {tr("Stop sequence")}{" "}
           </button>
         )}
-        {d.error && <div role="alert">{tr(d.error)}</div>}
+        {d.error && (
+          <div ref={issue} role="alert" dir="auto">
+            {tr(d.error)}
+          </div>
+        )}
         {d.message && <div role="status">{tr(d.message)}</div>}
       </section>
       {p && (

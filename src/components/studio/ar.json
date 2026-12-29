@@ -181,7 +181,6 @@
   "Video provider": "خدمة الفيديو",
   "Engine Provider": "مزود الفيديو",
   "Remotion + FFmpeg": "Remotion + FFmpeg",
-  "Google Veo 3.1 / Gemini": "Google Veo 3.1 / Gemini",
   "Runway Gen-4.5": "Runway Gen-4.5",
   "Kling Video": "Kling Video",
   "ComfyUI (Local)": "ComfyUI محلي",
@@ -480,5 +479,19 @@
   " · Provider charges may apply": " · قد تُطبّق رسوم",
   "Pro": "احترافي",
   "Advanced": "متقدم",
-  "Basic": "أساسي"
+  "Basic": "أساسي",
+  "Google models": "نماذج Google",
+  "Checking models…": "جارٍ التحقق من النماذج…",
+  "Refresh Google models": "تحديث نماذج Google",
+  "Check available models without sending media. Billing and quotas still apply to generation.": "تحقق من النماذج المتاحة دون إرسال وسائط. يُحتسب التوليد ضمن الفوترة وحدود الاستخدام.",
+  "Gemini · Frame analysis": "Gemini · تحليل الإطارات",
+  "Veo · Video generation": "Veo · إنشاء الفيديو",
+  "Server default": "إعداد الخادم",
+  "Unavailable": "غير متاح",
+  "Previous choice unavailable": "الخيار السابق غير متاح",
+  "No compatible model listed. Check Google access, region and billing.": "لا يوجد نموذج متوافق. تحقق من صلاحيات Google والمنطقة والفوترة.",
+  "Model unavailable. Choose a listed model or update .env.local.": "النموذج غير متاح. اختر نموذجاً من القائمة أو حدّث ملف ‎.env.local.",
+  "Selections save in this browser and override .env.local. Choose Server default to reset. Use Plan shots again to reanalyze existing shots.": "تُحفظ اختياراتك في هذا المتصفح ولها الأولوية على ملف ‎.env.local. اختر إعداد الخادم لاستعادة القيم الافتراضية. أعد تخطيط اللقطات لتحليلها من جديد.",
+  "Set GEMINI_API_KEY in .env.local and restart the studio.": "أضف GEMINI_API_KEY في ملف ‎.env.local وأعد تشغيل الاستوديو.",
+  "Could not read Google’s model list.": "تعذّرت قراءة قائمة نماذج Google."
 }

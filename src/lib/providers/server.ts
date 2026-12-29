@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import sharp from "sharp";
 import { adapter, localEndpoint, pause, type ProviderConfig } from "./adapters";
+import { configuredModels, selectGoogleModel } from "./google";
 import { download } from "./download";
 import { frames } from "@/lib/timeline";
 import { promptFor } from "@/lib/director/plan";
@@ -17,8 +18,8 @@ const max = 256 * 1024 ** 2;
 export async function config(): Promise<ProviderConfig> {
   const env = process.env;
   const result: ProviderConfig = {
-    gemini: env.GEMINI_API_KEY,
-    veoModel: env.VEO_MODEL || "veo-3.1-generate-preview",
+    gemini: env.GEMINI_API_KEY?.trim(),
+    veoModel: configuredModels(env).veo,
     runway: env.RUNWAY_API_KEY,
     runwayModel: env.RUNWAY_MODEL || "gen4.5",
     klingKey: env.KLING_ACCESS_KEY,
@@ -45,8 +46,16 @@ export async function config(): Promise<ProviderConfig> {
   }
   return result;
 }
-export async function generate(engine: EngineId, plan: DirectorPlan, s: Direction, signal: AbortSignal) {
+export async function generate(
+  engine: EngineId,
+  plan: DirectorPlan,
+  s: Direction,
+  signal: AbortSignal,
+  model?: unknown,
+) {
   const c = await config();
+  if (engine === "veo-gemini" && c.gemini)
+    c.veoModel = await selectGoogleModel("veo", c.gemini, signal, model);
   const client = adapter(engine, c, {
     send: fetch,
     delay: pause,

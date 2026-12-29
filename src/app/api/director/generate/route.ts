@@ -1,5 +1,6 @@
 import { readJsonFile } from "@/lib/storage/json-store";
 import { engines } from "@/lib/providers/adapters";
+import { GoogleError } from "@/lib/providers/google";
 import { generate } from "@/lib/providers/server";
 import type { DirectorPlan } from "@/types/studio";
 export const runtime = "nodejs";
@@ -37,9 +38,11 @@ export async function POST(req: Request) {
       plan,
       { ...base, action, role, camera, lighting, text },
       AbortSignal.any([req.signal, timeout]),
+      b.veoModel,
     );
     return Response.json(result);
   } catch (e) {
+    if (e instanceof GoogleError) return fail(e.message, 502);
     const status = (e as Error).message.match(/^Provider HTTP (\d{3})$/)?.[1];
     const message = timeout.aborted
       ? "Provider timed out. Check the remote job before retrying."

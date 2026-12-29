@@ -1625,6 +1625,7 @@ button:disabled {
 }
 .director [role="alert"] {
   color: #ffb3be;
+  overflow-wrap: anywhere;
 }
 .shot-plan {
   display: grid;

@@ -4,7 +4,7 @@
   "private": true,
   "description": "V&R Studio — Self-Evolving AI Video Design, Editing & Motion Graphics Studio",
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/phase1.mjs tests/phase2.mjs tests/phase3.mjs tests/phase4.mjs tests/phase5.mjs",
+    "test": "node --experimental-strip-types --test tests/phase1.mjs tests/phase2.mjs tests/phase3.mjs tests/phase4.mjs tests/phase5.mjs tests/google.mjs",
     "dev": "node ./node_modules/next/dist/bin/next dev --hostname 127.0.0.1",
     "build": "node ./node_modules/next/dist/bin/next build",
     "start": "node ./node_modules/next/dist/bin/next start --hostname 127.0.0.1",

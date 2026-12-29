@@ -1,3 +1,4 @@
+import { googleFailure } from "./google.ts";
 import { lookup } from "node:dns/promises";
 import { get } from "node:https";
 import { isIP } from "node:net";
@@ -83,6 +84,22 @@ export async function download(
   ) {
     response.destroy();
     return download(new URL(response.headers.location, u).href, limit, signal, undefined, redirects + 1);
+  }
+  if (googleKey && u.hostname === "generativelanguage.googleapis.com" && response.statusCode !== 200) {
+    const parts: Buffer[] = [];
+    let length = 0;
+    for await (const chunk of response) {
+      length += chunk.length;
+      if (length > 16384) break;
+      parts.push(chunk);
+    }
+    let error;
+    try {
+      error = JSON.parse(Buffer.concat(parts).toString("utf8")).error;
+    } catch {
+      /* Never expose raw downloads. */
+    }
+    throw googleFailure("Download", googleKey, error, response.statusCode);
   }
   if (response.statusCode !== 200 || Number(response.headers["content-length"]) > limit) {
     response.destroy();

@@ -747,7 +747,7 @@ export function StudioShell() {
                     className="w-full rounded-lg border border-white/10 bg-[#151B2E] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
                   >
                     <option value="remotion-local">{tr("Remotion + FFmpeg")}</option>
-                    <option value="veo-gemini">{tr("Google Veo 3.1 / Gemini")}</option>
+                    <option value="veo-gemini">{tr("Google Veo / Gemini")}</option>
                     <option value="runway-gen4">{tr("Runway Gen-4.5")}</option>
                     <option value="kling-4">{tr("Kling Video")}</option>
                     <option value="comfyui-local">{tr("ComfyUI (Local)")}</option>

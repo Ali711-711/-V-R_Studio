@@ -7,6 +7,7 @@ import { assetKey } from "@/lib/timeline";
 import { readJsonFile, updateJsonFile } from "@/lib/storage/json-store";
 import { getKnowledge } from "@/lib/knowledge/store";
 import { configured } from "@/lib/providers/adapters";
+import { GoogleError, selectGoogleModel } from "@/lib/providers/google";
 import { describeShots } from "@/lib/providers/vision";
 import { config } from "@/lib/providers/server";
 import { planShots } from "@/lib/director/plan";
@@ -54,12 +55,12 @@ export async function POST(req: Request) {
     return fail((e as Error).message);
   }
   if (b.vision === true) {
-    const key = process.env.GEMINI_API_KEY;
+    const key = process.env.GEMINI_API_KEY?.trim();
     if (!key) return fail("Gemini is unavailable. Disable visual planning or configure GEMINI_API_KEY.");
     try {
       plan = await describeShots(plan, {
         key,
-        model: process.env.GEMINI_PLANNER_MODEL || "gemini-2.5-flash",
+        model: await selectGoogleModel("gemini", key, req.signal, b.geminiModel),
         signal: AbortSignal.any([req.signal, AbortSignal.timeout(300000)]),
         send: fetch,
         read: async (name) => {
@@ -67,9 +68,11 @@ export async function POST(req: Request) {
           return fs.readFile(path.join(media, name));
         },
       });
-    } catch {
+    } catch (e) {
       return fail(
-        "Gemini could not return safe shot descriptions. Check the key, available model and quota, or turn off frame analysis.",
+        e instanceof GoogleError
+          ? e.message
+          : "Frame analysis failed locally. Check the reference samples and try again.",
       );
     }
   }
